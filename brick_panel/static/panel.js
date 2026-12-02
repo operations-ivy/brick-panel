@@ -237,7 +237,7 @@ function edgeTap(dir) {
   if (hint) hint.animate(EDGE_FLASH, { duration: 260, easing: "ease-out" });
   goAndReport(current === "home" ? plus[dir] : "home");
 }
-const EDGE_FLASH = [{ opacity: 1, filter: "brightness(2.2)" }, { opacity: 1, filter: "brightness(1)" }];
+const EDGE_FLASH = [{ opacity: 0.2 }, { opacity: 1 }]; // opacity only: the page animates nothing else
 
 // A tap presses a button, opens a billboard, or (on a labelled edge) changes screens.
 function tap(target, x, y) {
