@@ -216,32 +216,31 @@ function drawHints() {
   }).join("");
 }
 
-// A swipe: the finger's travel, if it went far enough, mostly one way.
-const SWIPE_PX = 50, SWIPE_MS = 700;
-function swipeDir(dx, dy) {
-  const ax = Math.abs(dx), ay = Math.abs(dy);
-  if (Math.max(ax, ay) < SWIPE_PX) return null;
-  if (ax > ay * 1.5) return dx < 0 ? "left" : "right";
-  if (ay > ax * 1.5) return dy < 0 ? "up" : "down";
-  return null;
+// Screens change by tapping an edge, by its little label (the user,
+// 2026-12-01: taps, not swipes, as on the Presto). Each labelled edge has a
+// band EDGE_PX deep; only edges with a label count, and a button, billboard
+// or the mute button inside a band still wins. In a corner, the nearer edge.
+const EDGE_PX = 64;
+function edgeAt(x, y) {
+  const r = stage.getBoundingClientRect();
+  const away = { up: y - r.top, down: r.bottom - y, left: x - r.left, right: r.right - x };
+  const labelled = new Set(hintsFor(current).map((h) => h.dir));
+  const near = Object.entries(away).filter(([dir, d]) => labelled.has(dir) && d < EDGE_PX);
+  near.sort((a, b) => a[1] - b[1]);
+  return near.length ? near[0][0] : null;
 }
 
-// Swiping drags the plus: a swipe left brings in the screen on the right,
-// as if pulling it into view. On an app, the swipe that pulls Home back in
-// (towards its HOME arrow's opposite) goes Home; a billboard's app closes
-// with a swipe up or down.
-function swipe(dir) {
+// An edge tap: from Home, that arm's screen; from an app, Home.
+function edgeTap(dir) {
   if (busy) return;
-  const toward = OPPOSITE[dir];
-  if (current === "home") {
-    if (plus[toward]) goAndReport(plus[toward]);
-  } else if (toward === backOf(current) || (placeOf(current) === "billboard" && (dir === "up" || dir === "down"))) {
-    goAndReport("home");
-  }
+  const hint = hints.querySelector(`.hint.${dir}`);
+  if (hint) hint.animate(EDGE_FLASH, { duration: 260, easing: "ease-out" });
+  goAndReport(current === "home" ? plus[dir] : "home");
 }
+const EDGE_FLASH = [{ opacity: 1, filter: "brightness(2.2)" }, { opacity: 1, filter: "brightness(1)" }];
 
-// A tap presses a button or opens a billboard; screens change by swiping.
-function tap(target) {
+// A tap presses a button, opens a billboard, or (on a labelled edge) changes screens.
+function tap(target, x, y) {
   if (target.closest && target.closest("#mute")) return toggleMute(); // on every screen, even mid-change
   if (busy) return;
   const button = current !== "home" && target.closest && target.closest("[data-act]");
@@ -257,6 +256,8 @@ function tap(target) {
     setTimeout(() => board.classList.remove("pressed"), 140);
     return goAndReport(board.dataset.open);
   }
+  const edge = !(target.closest && target.closest(".topbar")) && edgeAt(x, y);
+  if (edge) edgeTap(edge);
 }
 
 const pointers = new Map();
@@ -265,8 +266,8 @@ const PRESS = [{ transform: "scale(.93)" }, { transform: "scale(1)" }];
 // anything a tap presses, so nothing is pressed twice). Asleep, anywhere.
 const DOUBLE_MS = 400, DOUBLE_PX = 48;
 let lastTap = null;
-function emptySpot(target) {
-  return !(target.closest && target.closest("button, [data-act], .billboard, .topbar, #mute"));
+function emptySpot(target, x, y) {
+  return !(target.closest && target.closest("button, [data-act], .billboard, .topbar, #mute")) && !edgeAt(x, y);
 }
 
 stage.addEventListener("pointerdown", (e) => {
@@ -283,10 +284,9 @@ stage.addEventListener("pointerup", (e) => {
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
   if (!p) return;
-  const dx = e.clientX - p.x, dy = e.clientY - p.y;
-  const moved = Math.hypot(dx, dy);
+  const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
   if (moved < 24 && e.timeStamp - p.t < 800) {
-    const spot = p.asleep || emptySpot(e.target);
+    const spot = p.asleep || emptySpot(e.target, e.clientX, e.clientY);
     if (spot && lastTap && e.timeStamp - lastTap.t < DOUBLE_MS &&
         Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_PX) {
       lastTap = null;
@@ -295,12 +295,8 @@ stage.addEventListener("pointerup", (e) => {
     }
     lastTap = spot ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
     if (p.asleep) return; // asleep, a single tap does nothing
-    tap(e.target);
+    tap(e.target, e.clientX, e.clientY);
     RUM.tap(e.timeStamp);
-  }
-  else if (!p.asleep && e.timeStamp - p.t < SWIPE_MS) {
-    const dir = swipeDir(dx, dy);
-    if (dir) swipe(dir);
   }
 });
 stage.addEventListener("pointercancel", (e) => pointers.delete(e.pointerId));
