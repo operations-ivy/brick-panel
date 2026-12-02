@@ -59,13 +59,26 @@ const Life = (() => {
       }
       x += w + 6 + Math.floor(r() * 30);
     }
+    // Smog: a sickly band over the skyline (screen 340-600), painted in, not a layer.
+    const smog = g.createLinearGradient(0, 340 - FAR_TOP, 0, 600 - FAR_TOP);
+    smog.addColorStop(0, "rgba(107,95,42,0)");
+    smog.addColorStop(0.35, "rgba(107,95,42,0.16)");
+    smog.addColorStop(0.6, "rgba(90,74,42,0.26)");
+    smog.addColorStop(1, "rgba(42,32,16,0)");
+    g.fillStyle = smog;
+    g.fillRect(0, 340 - FAR_TOP, W, 260);
     return tips;
   }
 
-  // Lights in groups: each group is one layer, its own blink. dots: [{x, y}].
+  // Lights in groups: each group is one layer, its own blink, only as big as
+  // the lights in it (a screen-sized layer per group cost the Pi 4 late
+  // frames: 2.2% against main's 0.3%). dots: [{x, y}], screen coordinates.
   function group(cls, dots, extra = "") {
-    return `<div class="lg ${cls}" style="${extra}">${dots.map((d) =>
-      `<i style="left:${d.x}px;top:${d.y}px"></i>`).join("")}</div>`;
+    const pad = 6;
+    const x0 = Math.min(...dots.map((d) => d.x)) - pad, y0 = Math.min(...dots.map((d) => d.y)) - pad;
+    const x1 = Math.max(...dots.map((d) => d.x)) + pad + 6, y1 = Math.max(...dots.map((d) => d.y)) + pad + 7;
+    return `<div class="lg ${cls}" style="left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px;${extra}">` +
+      dots.map((d) => `<i style="left:${d.x - x0}px;top:${d.y - y0}px"></i>`).join("") + "</div>";
   }
 
   // Aircraft warning lights on the spires and antennas: red, two groups
@@ -111,7 +124,8 @@ const Life = (() => {
       `<div class="car big east" style="top:654px;--w:46px"><i></i></div>`;
   }
 
-  // Grime: soot specks and rain streaks down the walls, one tile, painted once.
+  // Grime: soot specks and rain streaks down the walls, a tile painted once
+  // and laid over the city's own canvas (not a layer of its own).
   function grimeTile() {
     const c = document.createElement("canvas");
     c.width = 160; c.height = 160;
@@ -126,7 +140,17 @@ const Life = (() => {
       g.fillRect(x, y, 1, len);
       if (y + len > 160) g.fillRect(x, 0, 1, y + len - 160); // wrapped, so the tile repeats seamlessly
     }
-    return `url(${c.toDataURL("image/png")})`;
+    return c;
+  }
+
+  // Lay the grime over the city canvas. Again after scene.js repaints it.
+  function dirty(home) {
+    const city = home.querySelector(".city"), g = city.getContext("2d");
+    g.save();
+    g.globalAlpha = 0.5;
+    g.fillStyle = g.createPattern(grimeTile(), "repeat");
+    g.fillRect(0, 0, city.width, city.height);
+    g.restore();
   }
 
   function build(home) {
@@ -134,8 +158,8 @@ const Life = (() => {
     beacons(home.querySelector(".beacons"), tips);
     windowGroups(home.querySelector(".lit-windows"));
     traffic(home.querySelector(".traffic.far"), home.querySelector(".traffic.near"));
-    home.querySelector(".grime").style.backgroundImage = grimeTile();
+    dirty(home);
   }
 
-  return { build };
+  return { build, dirty };
 })();

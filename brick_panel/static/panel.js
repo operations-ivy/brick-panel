@@ -401,6 +401,7 @@ async function poll() {
       billboards = s.billboards;
       hanging = s.hanging;
       Scene.build(home, billboards, hanging);
+      Life.dirty(home); // scene.js repainted the city canvas
     }
     takeNight(s.night);
     home.querySelector(".link").classList.remove("down");

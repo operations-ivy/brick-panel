@@ -244,7 +244,7 @@ body {
 @keyframes sweep-a { from { transform: rotate(-32deg); } to { transform: rotate(18deg); } }
 @keyframes sweep-b { from { transform: rotate(28deg); } to { transform: rotate(-22deg); } }
 
-.lg { position: absolute; inset: 0; pointer-events: none; will-change: opacity; }
+.lg { position: absolute; pointer-events: none; will-change: opacity; } /* sized to its lights (life.js) */
 .lg i { position: absolute; }
 /* Aircraft warning lights on the spires: a short red blink, two groups out of step. */
 .beacon i { width: 3px; height: 3px; margin: -1px 0 0 -1px; border-radius: 50%; background: #ff3b3b;
@@ -327,9 +327,7 @@ body {
   100% { opacity: 0; transform: translate(10px, -90px) scale(2.2); } }
 
 /* The dystopia, +15% (the user, 2026-12-01: "not menacing/grimey enough"). */
-/* Smog: a sickly band hanging over the skyline, painted, never moving. */
-.smog { position: absolute; left: 0; right: 0; top: 340px; height: 260px; pointer-events: none;
-  background: linear-gradient(to bottom, #0000, #6b5f2a1f 35%, #5a4a2a33 60%, #2a201000); }
+/* Smog and grime are painted into the canvases (life.js), not layers. */
 /* A surveillance eye on the central megatower: a red slit that slowly
    brightens and dims, its pupil sweeping the city. */
 .eye { position: absolute; left: 216px; top: 392px; width: 48px; height: 8px; pointer-events: none; overflow: hidden;
@@ -340,9 +338,6 @@ body {
   animation: scan 7s ease-in-out infinite alternate; }
 @keyframes watch { from { opacity: .55; } to { opacity: 1; } }
 @keyframes scan { from { transform: translateX(-16px); } to { transform: translateX(16px); } }
-/* Grime: soot and streaks over the city (life.js paints the tile once). */
-.grime { position: absolute; left: 0; right: 0; top: 360px; bottom: 0; pointer-events: none; opacity: .5;
-  background-repeat: repeat; }
 
 /* ---- App screens ---- */
 
