@@ -12,10 +12,13 @@
 
   <!-- HOME: the middle of the plus -->
   <section class="screen live" data-screen="home">
-    <canvas class="city" width="480" height="430"></canvas>
     <div class="sky stars"></div>
+    <canvas class="life beams" width="240" height="305"></canvas>
+    <canvas class="life far" width="240" height="305"></canvas>
+    <canvas class="life back" width="240" height="305"></canvas>
+    <canvas class="city" width="480" height="430"></canvas>
     <div class="windows"></div>
-    <div class="car"><i></i></div>
+    <canvas class="life front" width="240" height="230"></canvas>
     <div class="sign brick-sign"><span>B</span><span>R</span><span>I</span><span>C</span><span>K</span></div>
     <div class="billboards"></div>
     <div class="rain far"></div>
@@ -66,6 +69,7 @@
   <div id="night"></div>
 </div>
 <script src="/static/scene.js"></script>
+<script src="/static/life.js"></script>
 <script src="/static/apps.js"></script>
 <script src="/static/controls.js"></script>
 <script src="/static/household.js"></script>

@@ -6,7 +6,7 @@
    - Every screen is its own layer (will-change: transform), painted once and
      slid, never repainted mid-move.
    - The Home scene's skyline is painted once into a canvas; rain, stars,
-     windows and the car are compositor animations of static layers. */
+     windows, traffic and the rest of the city's life (life.js) are compositor animations of static layers. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: var(--void); overflow: hidden; }
@@ -133,11 +133,6 @@ body {
   animation: flicker var(--d, 9s) steps(1) var(--delay, 0s) infinite; }
 @keyframes flicker { 0%, 61% { opacity: .9; } 62%, 70% { opacity: .1; } 71%, 100% { opacity: .9; } }
 
-.car { position: absolute; top: 404px; left: 0; width: 34px; height: 8px; pointer-events: none;
-  transform: translateX(-60px); animation: fly 38s linear 6s infinite; }
-.car i { position: absolute; inset: 0; background: linear-gradient(90deg, #ff2a6d00, #ff2a6d 60%, #fff 100%);
-  border-radius: 2px; }
-@keyframes fly { 0% { transform: translateX(-60px); } 16% { transform: translateX(540px); } 100% { transform: translateX(540px); } }
 
 .brick-sign {
   position: absolute; top: 452px; right: 30px; display: flex; flex-direction: column; align-items: center;
@@ -232,6 +227,15 @@ body {
   will-change: opacity; overflow: visible; }
 .bolt polyline { fill: #f4efff; stroke: #c9b8ff; stroke-width: 1.5; filter: drop-shadow(0 0 6px #b39dff); }
 @keyframes fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 400px, 0); } }
+
+/* ---- The city's life (life.js): the megatowers and everything that moves,
+   drawn at half resolution into two canvases and shown at full size with hard
+   pixel edges (the user, 2026-12-01: "some very slight pixelation"). The city
+   canvas is pixelated the same way. ---- */
+.life { position: absolute; left: 0; width: 480px; pointer-events: none; image-rendering: pixelated; }
+.life.beams, .life.far, .life.back { top: 190px; height: 610px; }
+.life.front { top: 340px; height: 460px; }
+.city { image-rendering: pixelated; }
 
 /* ---- App screens ---- */
 
