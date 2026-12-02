@@ -29,12 +29,15 @@ open **CALENDAR** and **SHOPPING**, and **ALERTS** hangs on chains from the
 top edge. Arms and billboards are settings (`plus`, `billboards`,
 `hanging`).
 
+Screens change by **taps on the edges**, by their little labels, as on the
+Presto (the user, 2026-12-01); swipes do nothing. Each labelled edge has a
+64 px tap band; a button, billboard or the mute button inside one still wins.
+
 | Touch | Does |
 | --- | --- |
-| On Home, swipe (left pulls in the screen on the right; the green arrows say what's where) | slides to that arm's screen |
+| On Home, tap an edge (by its green label) | slides to that arm's screen |
 | On Home, tap a billboard | zooms into its screen |
-| On an arm, swipe back towards Home (the HOME arrow's side comes in) | back to Home |
-| In a billboard's screen, swipe up or down | back to Home |
+| On an arm or a billboard's screen, tap the edge with the HOME label | back to Home |
 | Two-finger tap | Home, from anywhere |
 
 The screens:
