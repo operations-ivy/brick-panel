@@ -111,11 +111,30 @@ const Life = (() => {
       `<div class="car big east" style="top:654px;--w:46px"><i></i></div>`;
   }
 
+  // Grime: soot specks and rain streaks down the walls, one tile, painted once.
+  function grimeTile() {
+    const c = document.createElement("canvas");
+    c.width = 160; c.height = 160;
+    const g = c.getContext("2d"), r = rng(1999);
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? "8,6,4" : "30,26,10"},${(0.25 + r() * 0.5).toFixed(2)})`;
+      g.fillRect(Math.floor(r() * 160), Math.floor(r() * 160), 1 + Math.floor(r() * 2), 1 + Math.floor(r() * 2));
+    }
+    for (let i = 0; i < 18; i++) { // streaks
+      const x = Math.floor(r() * 160), y = Math.floor(r() * 160), len = 10 + Math.floor(r() * 40);
+      g.fillStyle = `rgba(10,8,4,${(0.2 + r() * 0.3).toFixed(2)})`;
+      g.fillRect(x, y, 1, len);
+      if (y + len > 160) g.fillRect(x, 0, 1, y + len - 160); // wrapped, so the tile repeats seamlessly
+    }
+    return `url(${c.toDataURL("image/png")})`;
+  }
+
   function build(home) {
     const tips = paintFar(home.querySelector(".far-city"));
     beacons(home.querySelector(".beacons"), tips);
     windowGroups(home.querySelector(".lit-windows"));
     traffic(home.querySelector(".traffic.far"), home.querySelector(".traffic.near"));
+    home.querySelector(".grime").style.backgroundImage = grimeTile();
   }
 
   return { build };
