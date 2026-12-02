@@ -465,6 +465,7 @@ function jump(name) {
 // ---- Start ----
 
 Scene.build(home, billboards, hanging);
+Life.build(home);
 drawHints();
 renderClock(true);
 setInterval(() => renderClock(false), 1000);

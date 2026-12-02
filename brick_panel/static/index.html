@@ -12,10 +12,19 @@
 
   <!-- HOME: the middle of the plus -->
   <section class="screen live" data-screen="home">
-    <canvas class="city" width="480" height="430"></canvas>
     <div class="sky stars"></div>
+    <div class="beams"><i class="beam a"></i><i class="beam b"></i></div>
+    <canvas class="far-city" width="480" height="610"></canvas>
+    <div class="beacons"></div>
+    <div class="drones"><div class="drone d1"><i></i></div><div class="drone d2"><i></i></div><div class="drone d3"><i></i></div></div>
+    <div class="traffic far"></div>
+    <canvas class="city" width="480" height="430"></canvas>
     <div class="windows"></div>
-    <div class="car"><i></i></div>
+    <div class="lit-windows"></div>
+    <div class="train"><b class="rail"></b><i class="cars"></i></div>
+    <div class="holo"><span class="h1">RAMEN</span><span class="h2">OPEN</span></div>
+    <div class="steam"><i></i><i></i><i></i></div>
+    <div class="traffic near"></div>
     <div class="sign brick-sign"><span>B</span><span>R</span><span>I</span><span>C</span><span>K</span></div>
     <div class="billboards"></div>
     <div class="rain far"></div>
@@ -66,6 +75,7 @@
   <div id="night"></div>
 </div>
 <script src="/static/scene.js"></script>
+<script src="/static/life.js"></script>
 <script src="/static/apps.js"></script>
 <script src="/static/controls.js"></script>
 <script src="/static/household.js"></script>
