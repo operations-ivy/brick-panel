@@ -228,116 +228,14 @@ body {
 .bolt polyline { fill: #f4efff; stroke: #c9b8ff; stroke-width: 1.5; filter: drop-shadow(0 0 6px #b39dff); }
 @keyframes fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 400px, 0); } }
 
-/* ---- The city's life (life.js): the user, 2026-12-01, "stuff blinking,
-   flying by", as on the Presto. Transform and opacity only; lights that
-   blink together are one layer (.lg, a group's opacity). ---- */
-.far-city { position: absolute; left: 0; top: 190px; width: 480px; height: 610px; opacity: .8; pointer-events: none; }
-
-/* Searchlights from behind the city, sweeping the haze. */
-.beams { position: absolute; inset: 0; pointer-events: none; }
-.beam { position: absolute; bottom: 230px; width: 90px; height: 560px; margin-left: -45px; transform-origin: 50% 100%;
-  clip-path: polygon(46% 100%, 54% 100%, 100% 0, 0 0); will-change: transform;
-  background: linear-gradient(to top, #cfe6ff3a, #cfe6ff0d 60%, #0000); }
-.beam.a { left: 120px; animation: sweep-a 23s ease-in-out infinite alternate; }
-.beam.b { left: 360px; background: linear-gradient(to top, #ff3b3b30, #ff2a2a0c 60%, #0000);
-  animation: sweep-b 31s ease-in-out -9s infinite alternate; }
-@keyframes sweep-a { from { transform: rotate(-32deg); } to { transform: rotate(18deg); } }
-@keyframes sweep-b { from { transform: rotate(28deg); } to { transform: rotate(-22deg); } }
-
-.lg { position: absolute; pointer-events: none; will-change: opacity; } /* sized to its lights (life.js) */
-.lg i { position: absolute; }
-/* Aircraft warning lights on the spires: a short red blink, two groups out of step. */
-.beacon i { width: 3px; height: 3px; margin: -1px 0 0 -1px; border-radius: 50%; background: #ff3b3b;
-  box-shadow: 0 0 5px 1px #ff2a2a; }
-.beacon { animation: beacon 2.6s steps(1) infinite; }
-.beacon.late { animation-delay: -1.3s; }
-@keyframes beacon { 0%, 18% { opacity: 1; } 19%, 100% { opacity: .1; } }
-/* Windows going dark and lit again, a dozen at a time, and a few TVs. */
-.win i { width: 5px; height: 6px; }
-.win.w0 i { background: #ffb300; }
-.win.w1 i { background: #00eaff; }
-.win.w2 i { background: #ff9f1c; }
-.win { animation: lights var(--d) steps(1) var(--del) infinite; }
-@keyframes lights { 0%, 47% { opacity: .85; } 48%, 63% { opacity: 0; } 64%, 100% { opacity: .85; } }
-.win.tv i { background: #6fb7ff; }
-.win.tv { animation: tv var(--d) steps(1) infinite; }
-@keyframes tv { 0% { opacity: .35; } 20% { opacity: .8; } 45% { opacity: .5; } 60% { opacity: .9; } 80% { opacity: .4; } }
-
-/* Traffic: far lanes behind the near city, hovercars over the roofs, one
-   big one low across the faces now and then. Headlight ahead, tail behind. */
-.traffic { position: absolute; inset: 0; pointer-events: none; }
-.car { position: absolute; left: 0; width: var(--w); height: 2px; will-change: transform; }
-.car i { position: absolute; inset: 0; border-radius: 1px; }
-.car.east { animation: east var(--d) linear var(--del) infinite; }
-.car.west { animation: west var(--d) linear var(--del) infinite; }
-.car.east i { background: linear-gradient(90deg, #ff2a6d, #2a1f4a 30%, #2a1f4a 70%, #fff8e0); }
-.car.west i { background: linear-gradient(90deg, #fff8e0, #2a1f4a 30%, #2a1f4a 70%, #ff2a6d); }
-.car.far { opacity: .75; }
-.car.mid { height: 4px; }
-.car.mid i { box-shadow: 0 0 6px #ff2a6d88; }
-@keyframes east { from { transform: translateX(-60px); } to { transform: translateX(540px); } }
-@keyframes west { from { transform: translateX(540px); } to { transform: translateX(-60px); } }
-.car.big { height: 9px; transform: translateX(-60px); animation: fly 47s linear 12s infinite; }
-.car.big i { border-radius: 3px; box-shadow: 0 0 10px #ff2a6d66;
-  background: linear-gradient(90deg, #ff2a6d00, #ff2a6d 25%, #1c1536 30%, #1c1536 85%, #fff 100%); }
-@keyframes fly { 0% { transform: translateX(-60px); } 16% { transform: translateX(540px); } 100% { transform: translateX(540px); } }
-
-/* Drones on patrol: a slow pass, a hover, a blink. */
-.drones { position: absolute; inset: 0; pointer-events: none; }
-.drone { position: absolute; left: 0; will-change: transform; }
-/* Police drones: red and blue strobes. */
-.drone i { display: block; width: 3px; height: 3px; background: #ff3b3b; box-shadow: 0 0 6px #ff2a2a; will-change: transform, opacity;
-  animation: hover 3.4s ease-in-out infinite alternate, drone-blink .7s steps(1) infinite; }
-.drone.d2 i { background: #4a7bff; box-shadow: 0 0 6px #2a5cff; }
-.drone.d1 { top: 330px; animation: patrol 41s linear infinite alternate; }
-.drone.d2 { top: 212px; animation: patrol 57s linear -20s infinite alternate-reverse; }
-.drone.d3 { top: 384px; animation: patrol 35s linear -7s infinite alternate; }
-@keyframes patrol { from { transform: translateX(70px); } to { transform: translateX(410px); } }
-@keyframes hover { from { transform: translateY(-6px); } to { transform: translateY(6px); } }
-@keyframes drone-blink { 0%, 80% { opacity: 1; } 81%, 100% { opacity: .2; } }
-
-/* The elevated train: a rail over the roofs, lit carriages every 40 s,
-   behind the billboards, out of sight behind the BRICK tower. */
-.train { position: absolute; left: 0; top: 500px; width: 424px; height: 14px; overflow: hidden; pointer-events: none; }
-.train .rail { position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: #2c2858; }
-.train .cars { position: absolute; left: 0; top: 2px; width: 190px; height: 8px; border-radius: 3px 6px 1px 1px;
-  background: repeating-linear-gradient(90deg, #ffe9a8 0 4px, #1a1534 4px 9px) 0 2px / 100% 3px no-repeat, #1a1534;
-  box-shadow: 0 0 8px #ffb30044; transform: translateX(-200px); will-change: transform;
-  animation: train 40s linear 3s infinite; }
-@keyframes train { 0% { transform: translateX(-200px); } 30% { transform: translateX(440px); } 100% { transform: translateX(440px); } }
-
-/* A hologram ad between the towers, switching between two words, glitching as it does. */
-.holo { position: absolute; left: 76px; top: 356px; width: 26px; height: 100px; pointer-events: none; }
-.holo span { position: absolute; inset: 0; writing-mode: vertical-rl; text-orientation: upright; text-align: center;
-  font-family: var(--pixel); font-size: 12px; line-height: 26px; letter-spacing: 1px; will-change: opacity; }
-.holo .h1 { color: #7ff9ff; text-shadow: 0 0 6px #00eaff; animation: holo-a 9s steps(1) infinite; }
-.holo .h2 { color: #ff7ab0; text-shadow: 0 0 6px #ff2a6d; animation: holo-b 9s steps(1) infinite; }
-@keyframes holo-a { 0%, 46% { opacity: .85; } 47% { opacity: .2; } 48%, 49% { opacity: .8; } 50%, 100% { opacity: 0; } }
-@keyframes holo-b { 0%, 49% { opacity: 0; } 50%, 96% { opacity: .85; } 97% { opacity: .2; } 98%, 100% { opacity: .8; } }
-
-/* Smoke from two stacks between the billboards. */
-.steam { position: absolute; left: 268px; top: 548px; width: 30px; height: 40px; pointer-events: none; }
-.steam.s2 { left: 128px; top: 530px; }
-.steam i { position: absolute; left: 3px; bottom: 0; width: 28px; height: 28px; border-radius: 50%; opacity: 0;
-  background: radial-gradient(circle, #4a4258aa, #0000 70%); will-change: transform, opacity; animation: puff 7s ease-out infinite; }
-.steam.s2 i { animation-duration: 8.5s; }
-.steam i:nth-child(2) { animation-delay: -2s; }
-.steam i:nth-child(3) { animation-delay: -4s; }
-@keyframes puff { 0% { opacity: 0; transform: translateY(0) scale(.5); } 20% { opacity: .9; }
-  100% { opacity: 0; transform: translate(10px, -90px) scale(2.2); } }
-
-/* The dystopia, +15% (the user, 2026-12-01: "not menacing/grimey enough"). */
-/* Smog and grime are painted into the canvases (life.js), not layers. */
-/* A surveillance eye on the central megatower: a red slit that slowly
-   brightens and dims, its pupil sweeping the city. */
-.eye { position: absolute; left: 216px; top: 392px; width: 48px; height: 8px; pointer-events: none; overflow: hidden;
-  border-radius: 50%; background: radial-gradient(ellipse at center, #ff2a2a66, #4a000088 70%, #0000);
-  box-shadow: 0 0 14px #ff2a2a55; will-change: opacity; animation: watch 5s ease-in-out infinite alternate; }
-.eye i { position: absolute; top: 1px; left: 19px; width: 10px; height: 6px; border-radius: 50%;
-  background: radial-gradient(circle, #ffd0d0, #ff2a2a 45%, #0000 75%); will-change: transform;
-  animation: scan 7s ease-in-out infinite alternate; }
-@keyframes watch { from { opacity: .55; } to { opacity: 1; } }
-@keyframes scan { from { transform: translateX(-16px); } to { transform: translateX(16px); } }
+/* ---- The city's life (life.js): the megatowers and everything that moves,
+   drawn at half resolution into two canvases and shown at full size with hard
+   pixel edges (the user, 2026-12-01: "some very slight pixelation"). The city
+   canvas is pixelated the same way. ---- */
+.life { position: absolute; left: 0; width: 480px; pointer-events: none; image-rendering: pixelated; }
+.life.back { top: 190px; height: 610px; }
+.life.front { top: 340px; height: 460px; }
+.city { image-rendering: pixelated; }
 
 /* ---- App screens ---- */
 

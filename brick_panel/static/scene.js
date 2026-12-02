@@ -37,6 +37,7 @@ const Scene = (() => {
     climate: "--rose", lights: "--amber", brick: "--violet" };
 
   function paintCity(canvas, rigs) {
+    canvas.width = W; canvas.height = CITY_H; // full size again (life.js pixelates it to half after)
     const g = canvas.getContext("2d", { alpha: true });
     const r = rng(1982);
     g.clearRect(0, 0, W, CITY_H);
