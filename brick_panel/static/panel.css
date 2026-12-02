@@ -233,7 +233,7 @@ body {
    pixel edges (the user, 2026-12-01: "some very slight pixelation"). The city
    canvas is pixelated the same way. ---- */
 .life { position: absolute; left: 0; width: 480px; pointer-events: none; image-rendering: pixelated; }
-.life.back { top: 190px; height: 610px; }
+.life.beams, .life.far, .life.back { top: 190px; height: 610px; }
 .life.front { top: 340px; height: 460px; }
 .city { image-rendering: pixelated; }
 

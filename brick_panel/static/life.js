@@ -16,7 +16,8 @@ const Life = (() => {
   const W = 240; // canvas pixels across; one is 2x2 screen pixels
   const BACK_TOP = 190, BACK_H = 305; // the back canvas: screen y 190-800
   const FRONT_TOP = 340, FRONT_H = 230; // the front canvas: screen y 340-800
-  const FPS_MS = 33;
+  const FPS_MS = 50; // 20 fps: at 2x2 pixels, enough (30 doubled Chromium's idle CPU)
+  const BEAM_EVERY = 2; // the searchlights sweep slowly: every other frame, 10 fps
 
   function rng(seed) {
     return () => {
@@ -118,7 +119,7 @@ const Life = (() => {
   const DRONES = [{ y: 330, d: 41, p: 0, c: "#ff3b3b" }, { y: 212, d: 57, p: 20, c: "#4a7bff" },
     { y: 384, d: 35, p: 7, c: "#ff3b3b" }].map((o) => ({ ...o, y: row(o.y, BACK_TOP) }));
 
-  let back, front, far, tips, beams, smoke, last = 0, running = false;
+  let beamCanvas, back, front, tips, beams, smoke, last = 0, frames = 0, running = false;
 
   const tri = (t) => { const f = ((t % 2) + 2) % 2; return f < 1 ? f : 2 - f; }; // 0..1..0
   const ease = (t) => (1 - Math.cos(Math.PI * tri(t))) / 2; // eased back and forth
@@ -137,11 +138,12 @@ const Life = (() => {
     }
   }
 
-  function drawBack(t) {
-    const g = back.getContext("2d");
+  // Searchlights from behind the city, sweeping the haze (one police red),
+  // on their own canvas behind the megatowers.
+  function drawBeams(t) {
+    const g = beamCanvas.getContext("2d");
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, W, BACK_H);
-    // Searchlights from behind the city, sweeping the haze (one police red).
     const foot = row(570, BACK_TOP);
     for (const [x, img, d, p, a0, a1] of [[60, beams.white, 23, 0, -32, 18], [180, beams.red, 31, 9, 28, -22]]) {
       const a = (a0 + (a1 - a0) * ease((t + p) / d)) * Math.PI / 180;
@@ -151,7 +153,12 @@ const Life = (() => {
       g.drawImage(img, -23, -280);
       g.restore();
     }
-    g.drawImage(far, 0, 0);
+  }
+
+  // In front of the megatowers (their canvas is painted once, never redrawn).
+  function drawBack(t) {
+    const g = back.getContext("2d");
+    g.clearRect(0, 0, W, BACK_H);
     // Aircraft beacons: a short red blink, two groups out of step.
     tips.forEach((p, i) => {
       const on = ((t + (i % 2) * 1.3) % 2.6) < 0.47;
@@ -254,6 +261,7 @@ const Life = (() => {
     if (away) return;
     last = now;
     const t = now / 1000;
+    if (frames++ % BEAM_EVERY === 0) drawBeams(t);
     drawBack(t);
     drawFront(t);
   }
@@ -302,9 +310,12 @@ const Life = (() => {
   }
 
   function build(home) {
+    beamCanvas = home.querySelector(".life.beams");
     back = home.querySelector(".life.back");
     front = home.querySelector(".life.front");
+    let far;
     ({ far, tips } = paintFar());
+    home.querySelector(".life.far").getContext("2d").drawImage(far, 0, 0);
     beams = { white: cone("207,230,255"), red: cone("255,59,59") };
     smoke = puff();
     dirty(home);
