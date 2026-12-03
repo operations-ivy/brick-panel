@@ -183,7 +183,7 @@ def subscriptions(notify: Any, rules: list) -> list:
     return subs
 
 
-def from_settings(settings: dict, metrics: Metrics, environ: Mapping[str, str] = os.environ) -> Listener | None:
+def from_settings(settings: dict, metrics: Metrics | None, environ: Mapping[str, str] = os.environ) -> Listener | None:
     """The bus's listener, not started; None (and why, logged) when it's off."""
     s = settings["bus"]
     password = environ.get(PASSWORD_ENV, "")

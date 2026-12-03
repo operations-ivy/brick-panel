@@ -5,6 +5,7 @@ installed (deploy/install.sh puts it on brick1982)."""
 from __future__ import annotations
 
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +13,7 @@ import pytest
 from brick_panel import bus as bus_mod
 from brick_panel.bus import Bus
 from brick_panel.bus import Listener
+from brick_panel.metrics import Metrics
 
 
 class Clock:
@@ -86,15 +88,19 @@ class Message:
 
 
 class FakeConsumer:
-    """Answers with the topic's partitions, then hands out its messages, then
-    stops the listener (so listen() returns)."""
+    """Answers with the topic's partitions (until `down`), hands out its
+    messages, then calls `exhausted` (stopping the listener, so listen()
+    returns)."""
 
-    def __init__(self, listener_box: list, messages: list, partitions=(0,), topic_error=None) -> None:
-        self.box, self.messages = listener_box, list(messages)
+    def __init__(self, messages: list, partitions=(0,), topic_error=None) -> None:
+        self.messages, self.exhausted = list(messages), lambda: None
+        self.down = False
         self.partitions, self.topic_error = partitions, topic_error
         self.assigned, self.closed = None, False
 
     def list_topics(self, topic, timeout):
+        if self.down:
+            raise RuntimeError("KafkaError{code=_TRANSPORT}")
         meta = SimpleNamespace(partitions={p: None for p in self.partitions}, error=self.topic_error)
         return SimpleNamespace(topics={topic: meta})
 
@@ -103,7 +109,7 @@ class FakeConsumer:
 
     def poll(self, timeout):
         if not self.messages:
-            self.box[0].stop()
+            self.exhausted()
             return None
         return self.messages.pop(0)
 
@@ -119,13 +125,23 @@ def fake_kafka(consumer: FakeConsumer):
     )
 
 
-def listen(messages, subs, **consumer_args):
-    box: list = []
-    consumer = FakeConsumer(box, messages, **consumer_args)
+def listener_for(consumer: FakeConsumer, subs=(), **listener_args) -> Listener:
     listener = Listener(
-        Bus(), {"group.id": "brick-panel"}, subs, "notifications", kafka=fake_kafka(consumer), notify=FakeNotify
+        Bus(),
+        {"group.id": "brick-panel"},
+        list(subs),
+        "notifications",
+        kafka=fake_kafka(consumer),
+        notify=FakeNotify,
+        **listener_args,
     )
-    box.append(listener)
+    consumer.exhausted = listener.stop
+    return listener
+
+
+def listen(messages, subs, **consumer_args):
+    consumer = FakeConsumer(messages, **consumer_args)
+    listener = listener_for(consumer, subs)
     listener.listen()
     return listener, consumer
 
@@ -156,13 +172,25 @@ class TestListener:
         assert view["live"] is True  # Kafka answered with the partitions
 
     def test_a_missing_topic_is_an_error_and_the_consumer_closes(self):
-        box: list = []
-        consumer = FakeConsumer(box, [], topic_error="UNKNOWN_TOPIC_OR_PART")
-        listener = Listener(Bus(), {}, [], "notifications", kafka=fake_kafka(consumer), notify=FakeNotify)
+        consumer = FakeConsumer([], topic_error="UNKNOWN_TOPIC_OR_PART")
+        listener = listener_for(consumer)
         with pytest.raises(RuntimeError, match="no topic notifications"):
             listener.listen()
         assert consumer.closed
         assert listener.bus.view()["live"] is False
+
+    def test_kafka_not_answering_drops_the_feed_and_picked_events_count(self):
+        metrics = Metrics()
+        consumer = FakeConsumer([Message(raw())])
+        listener = listener_for(
+            consumer, [SimpleNamespace(kinds="cluster.node.down", action="alert")], metrics=metrics, check_seconds=0
+        )
+        listener.listen()
+        assert metrics.get("panel_feed_up", feed="bus") == 1
+        assert metrics.get("panel_bus_events_total", sound="alert") == 1
+        consumer.down = True
+        listener._check(consumer)  # librdkafka reconnects itself; only the page is told
+        assert metrics.get("panel_feed_up", feed="bus") == 0
 
 
 class TestFromSettings:
@@ -170,16 +198,7 @@ class TestFromSettings:
         assert bus_mod.from_settings(settings, metrics=None, environ={}) is None
 
     def test_off_without_the_libraries(self, settings, monkeypatch):
-        import builtins
-
-        real_import = builtins.__import__
-
-        def no_kafka(name, *args, **kwargs):
-            if name == "confluent_kafka":
-                raise ImportError("No module named 'confluent_kafka'")
-            return real_import(name, *args, **kwargs)
-
-        monkeypatch.setattr(builtins, "__import__", no_kafka)
+        monkeypatch.setitem(sys.modules, "confluent_kafka", None)  # its import raises ImportError
         assert bus_mod.from_settings(settings, metrics=None, environ={bus_mod.PASSWORD_ENV: "pw"}) is None
 
 
