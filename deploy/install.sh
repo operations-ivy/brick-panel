@@ -11,6 +11,17 @@ here=$(cd "$(dirname "$0")" && pwd)
 sudo apt-get install -y --no-install-recommends cage chromium wlr-randr grim \
     python3-yaml python3-pytest
 
+# The notification bus (brick_panel/bus.py): Kafka's client from Debian, and
+# brick-observe's notify (the events' schema) at a pinned tag, without its
+# other dependencies (structlog is the one notify needs). Then
+# deploy/kafka-credentials, on the laptop, for the password and the CA.
+sudo apt-get install -y --no-install-recommends python3-confluent-kafka python3-structlog
+brick_observe=v0.3.0
+if [ "$(python3 -c 'import brick_observe; print("v" + brick_observe.__version__)' 2>/dev/null)" != "$brick_observe" ]; then
+    python3 -m pip install --user --break-system-packages --no-deps --quiet \
+        "git+https://github.com/operations-ivy/brick-observe.git@$brick_observe"
+fi
+
 mkdir -p ~/.config/brick-panel ~/.config/systemd/user
 if [ ! -f ~/.config/brick-panel/settings.yaml ]; then
     install -m 600 /dev/null ~/.config/brick-panel/settings.yaml

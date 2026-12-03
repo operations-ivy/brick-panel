@@ -51,6 +51,7 @@ from .homelab import brick_view
 from .homelab import weather_alerts
 
 if TYPE_CHECKING:
+    from .bus import Bus
     from .controls import Controls
     from .demo import DemoWeather
     from .feeds import DemoFeed
@@ -160,6 +161,7 @@ class Panel:
     names: list[str] = field(default_factory=list)  # surprise_names()
     sound: Sound | None = None
     guest: Guest | None = None
+    bus: Bus | None = None
 
     def screens(self) -> list[str]:
         return ["home", *self.settings["plus"].values(), *self.settings["billboards"], "settings"]
@@ -193,6 +195,7 @@ class Panel:
             "names": self.names if local else [],
             "sound": self.sound.view() if self.sound else None,
             "guest": self.guest.view() if self.guest else None,
+            "bus": self.bus.view() if self.bus else None,
         }
 
 

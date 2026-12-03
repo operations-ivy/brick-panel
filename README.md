@@ -53,7 +53,8 @@ The screens:
   Prometheus' firing alerts, overwatch's feeds and recent alerts, and the
   weather service's warnings (Extreme is RED, Severe is YELLOW). It follows
   LCARS' rules, so both panels agree. The billboard on Home shows how many
-  things need a look.
+  things need a look. A new alert sounds once (`alert`); Prometheus' come
+  from the notification bus while it's live (below), the moment they fire.
 
 - **CLIMATE**: the house (the room sensor upstairs, the ecobee downstairs,
   their average, the humidity), what the system is doing, the setpoints on
@@ -263,6 +264,25 @@ panel-select neon                   # or: panel-select lcars
   `deploy/install.sh` after a change under `deploy/`.
 - Screenshot over ssh:
   `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim /tmp/x.png`.
+
+### The notification bus
+
+The panel reads the homelab's notification bus (brick-k8s-config#46):
+Kafka's `notifications` topic, where brick9000's board, Alertmanager and the
+rest put events. `brick_panel/bus.py` reads it from the newest event on and
+the page sounds each event a subscription picks (settings `bus`:
+`brick_observe.notify` rules, first match wins, `action` a sound or `none`).
+By default every firing event sounds `alert`. While the bus is live,
+Prometheus' alerts sound from it only, not from the 30 s poll of Prometheus;
+when Kafka stops answering (90 s), the poll sounds them again. `/api/state`'s
+`bus` has the newest events, numbered, and `live`.
+
+Set up once: `deploy/install.sh` installs python3-confluent-kafka and
+brick-observe's pinned tag; then, on the laptop, `deploy/kafka-credentials`
+puts the `brick-panel` KafkaUser's password (as `BRICK_PANEL_KAFKA_PASSWORD`
+in `~/.config/brick-panel/env`) and the cluster CA on brick1982 and restarts
+the server. Rerun it after Strimzi renews the CA (October 2027). Without
+either, the bus is off and the panel works as before.
 
 ## Style
 

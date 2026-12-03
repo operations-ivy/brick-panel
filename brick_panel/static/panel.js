@@ -380,6 +380,8 @@ function render() {
 let boot = null;
 let benchSeen = null;
 let alertsSeen = null; // the last alert count, so a new alert sounds once
+let alertsByBus = null; // whether that count left Prometheus' alerts to the bus
+let busSeen = null; // the last bus event's number, so each sounds once
 let hashDone = false;
 
 async function poll() {
@@ -392,10 +394,25 @@ async function poll() {
     boot = s.boot;
     state = s;
     plus = s.plus || plus;
-    const count = s.alerts && s.alerts.condition !== "UNKNOWN" ? s.alerts.count || 0 : null;
+    // The bus (bus.py): each new event its subscriptions picked sounds once,
+    // the newest if several came in one poll; none from before the page loaded.
+    if (s.bus) {
+      if (busSeen !== null && s.bus.seq > busSeen) {
+        const fresh = s.bus.events.filter((e) => e.seq > busSeen);
+        if (fresh.length) Sfx.play(fresh[fresh.length - 1].sound);
+      }
+      busSeen = s.bus.seq;
+    }
+    // A new alert from the poll sounds once; while the bus is live,
+    // Prometheus' alerts are left to it. A switch between the two only resets.
+    const byBus = Boolean(s.bus && s.bus.live);
+    const count = s.alerts && s.alerts.condition !== "UNKNOWN"
+      ? (s.alerts.count || 0) - (byBus ? s.alerts.infra_count || 0 : 0)
+      : null;
     if (count !== null) {
-      if (alertsSeen !== null && count > alertsSeen) Sfx.play("alert");
+      if (alertsSeen !== null && alertsByBus === byBus && count > alertsSeen) Sfx.play("alert");
       alertsSeen = count;
+      alertsByBus = byBus;
     }
     if (JSON.stringify(s.billboards) !== JSON.stringify(billboards) || s.hanging !== hanging) {
       billboards = s.billboards;

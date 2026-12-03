@@ -146,7 +146,16 @@ def alerts_view(prometheus: object, watch: object, weather: list[dict] | None, n
         + sum(1 for f in feeds if f["severity"] >= 2)
         + sum(1 for a in recent if a["live"])
     )
-    return {"condition": condition(infra, ow, wx), "count": count, "infra": infra, "watch": ow, "weather": wx}
+    return {
+        "condition": condition(infra, ow, wx),
+        "count": count,
+        # The part of count from Prometheus: the page leaves its sound to the
+        # bus while that's live (bus.py).
+        "infra_count": len(infra or []),
+        "infra": infra,
+        "watch": ow,
+        "weather": wx,
+    }
 
 
 def _state(value: object) -> str:

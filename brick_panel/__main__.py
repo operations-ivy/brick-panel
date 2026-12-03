@@ -8,6 +8,7 @@ import signal
 import threading
 
 from . import __version__
+from . import bus as bus_mod
 from . import feeds as feeds_mod
 from . import settings as settings_mod
 from .controls import Controls
@@ -70,7 +71,8 @@ def main(argv: list[str] | None = None) -> None:
         room = None
         if r["sensor"]:
             room = Room(r["i2c_bus"], r["i2c_address"], r["offset"], r["poll_seconds"], metrics, chip=r["chip"])
-    sources = [weather, *feeds.values(), ha]
+    listener = None if args.demo else bus_mod.from_settings(settings, metrics)
+    sources = [weather, *feeds.values(), ha, *([listener] if listener else [])]
     if room is not None:
         sources.append(room)
     for source in sources:
@@ -100,6 +102,7 @@ def main(argv: list[str] | None = None) -> None:
         names=surprise_names(),
         sound=sound,
         guest=guest,
+        bus=listener.bus if listener else None,
     )
     host = args.host or settings["server"]["host"]
     port = args.port or settings["server"]["port"]
