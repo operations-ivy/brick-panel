@@ -180,7 +180,7 @@ class Controls:
         light_names = self.settings["lights"]["entities"]  # entity -> the name to show
         out = []
         for entity in light_names:
-            if self.lamp is not None and entity == self.lamp.entity:
+            if self.own_lamp(entity):
                 out.append({"entity": entity, "name": light_name(entity, {}, light_names), **self.lamp.view()})
                 continue
             state = self.ha.state(entity)
@@ -284,8 +284,6 @@ class Controls:
             return self._send("light", "turn_off", "light_off", entity_id=entity)
         if pct is None:
             return self._send("light", "turn_on", "light_on", entity_id=entity)
-        if isinstance(pct, bool) or not isinstance(pct, int) or not 1 <= pct <= 100:
-            return False, "brightness is 1-100"
         return self._send("light", "turn_on", "light_brightness", entity_id=entity, brightness_pct=pct)
 
     def set_show(self, show: object = None, red_alert: object = None) -> tuple[bool, str]:

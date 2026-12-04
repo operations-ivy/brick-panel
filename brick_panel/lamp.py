@@ -21,6 +21,7 @@ The choices (the show, Red alert armed) are saved in
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
 import threading
@@ -39,6 +40,7 @@ log = logging.getLogger(__name__)
 SAVED = Path("~/.config/brick-panel/shows.yaml")
 BRI_STEP = 3  # smaller brightness changes aren't worth a write
 XY_STEP = 0.004  # nor smaller colour changes
+GONE_S = 30  # the bulb silent this long: drop the link and reconnect
 
 
 def pct_bri(pct: int) -> int:
@@ -96,7 +98,8 @@ class Director:
             ops.append(("xy", f.xy))
             self.sent.xy = f.xy
         far = self.sent.bri is None or abs(self.sent.bri - f.bri) >= BRI_STEP
-        if far or (f.bri != self.sent.bri and f.bri in (S.MIN_BRI, S.MAX_BRI)):  # always reach the ends
+        at_end = f.bri != self.sent.bri and f.bri in (S.MIN_BRI, S.MAX_BRI)  # always reach the ends
+        if far or at_end:
             ops.append(("bri", f.bri))
             self.sent.bri = f.bri
         return ops
@@ -288,7 +291,8 @@ class HueLamp:
         look = self.driver.look()
         with self._lock:
             self.director.manual()
-            self._manual = Look(on, pct_bri(pct) if pct is not None else (look.bri or S.MAX_BRI), None, None)
+            bri = pct_bri(pct) if pct is not None else look.bri
+            self._manual = Look(on, bri if bri is not None else S.MAX_BRI, None, None)
         self._save()
         self._poke()
         return True, ""
@@ -358,10 +362,8 @@ class HueLamp:
                     self.metrics.inc("panel_lamp_reconnects_total")
             self.error = "NOT CONNECTED"
             self._gauge(0)
-            try:
+            with contextlib.suppress(Exception):  # it's gone either way
                 await self.driver.disconnect()
-            except Exception:  # noqa: BLE001 - it's gone either way
-                pass
             if self._stop:
                 break
             await self._sleep(backoff)
@@ -369,17 +371,16 @@ class HueLamp:
 
     async def _sleep(self, seconds: float) -> None:
         self._wake.clear()
-        try:
+        with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), seconds)
-        except TimeoutError:
-            pass
 
     async def _serve(self) -> None:
         gone_since = None
         while not self._stop:
             if not self.driver.available:
-                gone_since = gone_since or time.monotonic()
-                if time.monotonic() - gone_since > 30:
+                if gone_since is None:
+                    gone_since = time.monotonic()
+                if time.monotonic() - gone_since > GONE_S:
                     raise ConnectionError("the bulb stopped answering")
                 await self._sleep(1.0)
                 continue
@@ -394,7 +395,8 @@ class HueLamp:
         with self._lock:
             manual, self._manual = self._manual, None
         if manual is not None:
-            for op in [("power", False)] if not manual.on else [("bri", manual.bri), ("power", True)]:
+            ops = [("bri", manual.bri), ("power", True)] if manual.on else [("power", False)]
+            for op in ops:
                 await self.driver.write(*op)
             if self.metrics is not None:
                 self.metrics.inc("panel_lamp_writes_total", source="hand")

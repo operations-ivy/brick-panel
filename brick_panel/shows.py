@@ -15,10 +15,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-SHOWS = ("breathe", "rainbow", "storm", "radar")
-LABELS = {"breathe": "NEON BREATHE", "rainbow": "RAINBOW DRIFT", "storm": "STORM", "radar": "RADAR PING"}
 ALERT = "red_alert"
-LABELS[ALERT] = "RED ALERT"
+LABELS = {
+    "breathe": "NEON BREATHE",
+    "rainbow": "RAINBOW DRIFT",
+    "storm": "STORM",
+    "radar": "RADAR PING",
+    ALERT: "RED ALERT",
+}
 
 MIN_BRI, MAX_BRI = 1, 254  # the bulb's brightness range
 STORMY = ("RAIN", "STORM", "THUNDER", "SHOWER", "DRIZZLE", "SNOW", "SLEET", "HAIL")
@@ -138,6 +142,7 @@ def red_alert(t: float, ctx: dict) -> Frame:
 
 
 FRAMES = {"breathe": breathe, "rainbow": rainbow, "storm": storm, "radar": radar, ALERT: red_alert}
+SHOWS = tuple(name for name in FRAMES if name != ALERT)  # the ones to pick; Red alert is armed instead
 
 
 def playing(show: str, red_alert_armed: bool, ctx: dict) -> str | None:
