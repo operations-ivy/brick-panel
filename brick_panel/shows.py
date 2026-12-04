@@ -186,7 +186,7 @@ def xy_hex(xy: tuple[float, float]) -> str:
 def mireds_hex(mireds: int) -> str:
     """A white (mireds) as "#rrggbb": warm amber at 500 (2000 K), near white at
     153 (6500 K). Tanner Helland's fit of the black body, in sRGB."""
-    k = 1_000_000 / max(1, mireds) / 100
+    k = 10_000 / max(1, mireds)  # kelvin / 100: the fit's unit
     if k <= 66:
         r, g = 255.0, 99.4708025861 * math.log(k) - 161.1195681661
         b = 0.0 if k <= 19 else 138.5177312231 * math.log(k - 10) - 305.0447927307

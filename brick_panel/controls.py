@@ -4,8 +4,9 @@ The page is never trusted with the rules. Every command comes here (from this
 Pi only, web.py checks that), and is refused unless the panel lock allows a
 change and the panel isn't read-only. A setpoint must be one the thermostat's
 mode has, inside Home Assistant's guardrails, with auto's heat and cool at
-least the gap apart. Home Assistant enforces the guardrails too. The lock is LCARS' (lock.py), and
-Home Assistant's input_select.lcars_panel_lock overrides it on both panels.
+least the gap apart. Home Assistant enforces the guardrails too. The lock is
+LCARS' (lock.py), and Home Assistant's input_select.lcars_panel_lock
+overrides it on both panels.
 
 LAMP is the Pi's own lamp (lamp.py, hue_ble in the settings): the office lamp
 over this Pi's Bluetooth, with its SHOWS. It needs the lock, not Home
@@ -239,7 +240,12 @@ class Controls:
         ok, why = self.lamp.command(on, pct if on else None)
         if ok:
             self.lock.touch()
-            action = "light_off" if not on else "light_on" if pct is None else "light_brightness"
+            if not on:
+                action = "light_off"
+            elif pct is None:
+                action = "light_on"
+            else:
+                action = "light_brightness"
             self.metrics.inc("panel_commands_total", action=action)
         return ok, why
 

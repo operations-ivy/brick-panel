@@ -29,6 +29,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -41,6 +42,7 @@ SAVED = Path("~/.config/brick-panel/shows.yaml")
 BRI_STEP = 3  # smaller brightness changes aren't worth a write
 XY_STEP = 0.004  # nor smaller colour changes
 GONE_S = 30  # the bulb silent this long: drop the link and reconnect
+WARM_MIREDS = 370  # a warm white (2700 K): a lamp on that hasn't said its colour
 
 
 def pct_bri(pct: int) -> int:
@@ -112,7 +114,7 @@ def colour(look: Look) -> str | None:
         return None
     if look.xy is not None:
         return S.xy_hex(look.xy)
-    return S.mireds_hex(look.mireds or 370)
+    return S.mireds_hex(look.mireds or WARM_MIREDS)
 
 
 def restore(look: Look) -> list[tuple]:
@@ -274,7 +276,7 @@ class HueLamp:
         look = self.driver.look() if self.available else Look()
         with self._lock:
             pending, driving = self._manual, self.director.driving
-            sent = Look(self.director.sent.on, self.director.sent.bri, self.director.sent.xy, None)
+            sent = replace(self.director.sent)
         if pending is not None:
             look = pending
         elif driving is not None and sent.xy is not None:
