@@ -12,6 +12,7 @@ from brick_panel.controls import Controls
 from brick_panel.demo import DemoHomeAssistant
 from brick_panel.demo import DemoRoom
 from brick_panel.lamp import bri_pct
+from brick_panel.lamp import colour
 from brick_panel.lamp import Director
 from brick_panel.lamp import FakeDriver
 from brick_panel.lamp import HueLamp
@@ -133,6 +134,14 @@ def test_restore_colour():
     assert restore(Look(True, 50, (0.3, 0.3), None)) == [("xy", (0.3, 0.3)), ("bri", 50), ("power", True)]
 
 
+def test_colours_for_the_page():
+    assert S.xy_hex(S.rgb_xy(255, 0, 0)) == "#ff0000"  # rgb_xy's way back, near enough
+    assert S.xy_hex(S.RADAR).startswith("#00")  # the radar's blue
+    assert S.mireds_hex(500)[:3] == "#ff" and S.mireds_hex(153) > S.mireds_hex(500)  # warm amber to near white
+    assert colour(Look(False, 100, (0.3, 0.3), None)) is None  # off: no colour
+    assert colour(Look(True, 100, None, None)) == S.mireds_hex(370)  # on, colour unknown: warm white
+
+
 def test_percent_and_brightness():
     assert pct_bri(100) == 254 and pct_bri(1) == 3 and pct_bri(0) == 1
     assert bri_pct(254) == 100 and bri_pct(1) == 1 and bri_pct(None) is None
@@ -151,14 +160,14 @@ def test_choices_survive_and_ignore_rubbish(tmp_path):
 
 
 def connected(tmp_path, driver=None) -> HueLamp:
-    lamp = HueLamp("light.lamp", driver or FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml")
+    lamp = HueLamp("OFFICE", driver or FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml")
     asyncio.run(lamp.driver.connect())
     lamp.error = ""
     return lamp
 
 
 def test_nothing_until_connected(tmp_path):
-    lamp = HueLamp("light.lamp", FakeDriver(), saved=tmp_path / "shows.yaml")
+    lamp = HueLamp("OFFICE", FakeDriver(), saved=tmp_path / "shows.yaml")
     assert lamp.view()["available"] is False
     assert lamp.command(True, 50) == (False, "lamp not connected")
     assert lamp.choose("radar") == (False, "lamp not connected")
@@ -173,7 +182,7 @@ def test_a_hand_command_is_sent_and_stops_the_show(tmp_path):
     assert lamp.view()["pct"] == 40  # shown at once, before it's sent
     asyncio.run(lamp._step(1.0))
     assert lamp.driver.writes[-2:] == [("bri", pct_bri(40)), ("power", True)]
-    assert lamp.shows_view()["show"] == "off" and lamp.view()["show"] is None
+    assert lamp.shows_view()["show"] == "off" and lamp.view()["playing"] is None
     assert lamp.metrics.get("panel_lamp_writes_total", source="hand") == 1
 
 
@@ -183,7 +192,7 @@ def test_choices_are_checked_and_saved(tmp_path):
     assert lamp.choose(red_alert="yes") == (False, "red_alert must be true or false")
     assert lamp.choose("storm", True) == (True, "")
     assert load_choices(tmp_path / "shows.yaml") == ("storm", True)
-    again = HueLamp("light.lamp", FakeDriver(), saved=tmp_path / "shows.yaml")
+    again = HueLamp("OFFICE", FakeDriver(), saved=tmp_path / "shows.yaml")
     assert again.shows_view()["show"] == "storm" and again.shows_view()["red_alert"] is True
 
 
@@ -196,40 +205,57 @@ def test_shows_follow_the_context(tmp_path):
     assert lamp.metrics.get("panel_lamp_writes_total", source="show") >= 2
 
 
-# ---- On LIGHTS ----
+def test_the_view_shows_what_a_show_sends(tmp_path):
+    lamp = connected(tmp_path)
+    assert lamp.view()["colour"] == S.mireds_hex(370)  # the fake bulb: a warm white
+    lamp.choose("radar")
+    asyncio.run(lamp._step(0.0))
+    view = lamp.view()
+    assert view["playing"] == "RADAR PING" and view["colour"] == S.xy_hex(S.RADAR)
+
+
+def test_from_settings_needs_an_address():
+    assert HueLamp.from_settings({"hue_ble": {"name": "OFFICE", "address": ""}}) is None
+    lamp = HueLamp.from_settings({"hue_ble": {"name": "", "address": "AA:BB:CC:DD:EE:FF"}})
+    assert lamp.name == "LAMP"  # no name: LAMP
+
+
+# ---- On LAMP ----
 
 
 @pytest.fixture
 def panel(settings, tmp_path):
     settings["climate"]["pin"] = "2468"
-    settings["lights"]["entities"] = {"light.lamp": "Office", "light.lamp2": "Bedroom"}
     ha = DemoHomeAssistant(settings)
     lamp = connected(tmp_path)
     lock = L.PanelLock("2468", idle_seconds=120)
     return Controls(settings, ha, lock, Metrics(), DemoRoom(), lamp=lamp), ha, lamp
 
 
-def test_the_lamp_row_comes_from_the_pi_not_home_assistant(panel):
+def test_lamp_comes_from_the_pi_not_home_assistant(panel):
     c, ha, lamp = panel
-    rows = {r["entity"]: r for r in c.view()["lights"]}
-    assert rows["light.lamp"]["name"] == "OFFICE"
-    assert rows["light.lamp"]["available"] is True and rows["light.lamp"]["pct"] == bri_pct(200)
-    assert c.view()["shows"]["entity"] == "light.lamp"
+    view = c.view()
+    assert view["lamp"]["name"] == "OFFICE"
+    assert view["lamp"]["available"] is True and view["lamp"]["pct"] == bri_pct(200)
+    assert view["shows"]["choices"][0] == {"id": "breathe", "label": "NEON BREATHE"}
+    assert view["step_pct"] == 10
 
 
 def test_the_lamp_and_its_shows_need_the_lock_but_not_home_assistant(panel):
     c, ha, lamp = panel
     assert c.set_show("radar") == (False, "locked")
-    assert c.set_light("light.lamp", True, 30) == (False, "locked")
+    assert c.set_lamp(True, 30) == (False, "locked")
     c.unlock("2468")
     ha.error = "DOWN"  # Home Assistant gone: the lamp still works
-    assert c.set_light("light.lamp", True, 30) == (True, "")
+    assert c.set_lamp(True, 30) == (True, "")
     assert c.set_show("radar") == (True, "")
-    assert c.set_light("light.lamp2", True) == (False, "no home assistant")
-    assert c.set_light("light.lamp", True, 300) == (False, "brightness is 1-100")
+    assert c.set_lamp(True, 300) == (False, "brightness is 1-100")
+    assert c.set_lamp("yes") == (False, "on must be true or false")
+    assert c.metrics.get("panel_commands_total", action="light_brightness") == 1
 
 
-def test_no_shows_without_a_lamp(settings):
+def test_no_lamp_no_lamp_screen(settings):
     c = Controls(settings, DemoHomeAssistant(settings), L.PanelLock("1"), Metrics())
-    assert c.view()["shows"] is None
+    assert c.view()["lamp"] is None and c.view()["shows"] is None
     assert c.set_show("radar") == (False, "no lamp of the panel's own")
+    assert c.set_lamp(True) == (False, "no lamp of the panel's own")

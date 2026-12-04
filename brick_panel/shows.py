@@ -155,3 +155,43 @@ def playing(show: str, red_alert_armed: bool, ctx: dict) -> str | None:
 
 def frame(name: str, t: float, ctx: dict) -> Frame:
     return FRAMES[name](t, ctx)
+
+
+# ---- The lamp's colour on the page (LAMP's swatch) ----
+
+
+def xy_hex(xy: tuple[float, float]) -> str:
+    """A CIE xy colour as the brightest sRGB "#rrggbb" of it (rgb_xy's inverse,
+    brightness left out: the swatch shows that apart)."""
+    x, y = xy
+    if y <= 0:
+        return "#ffffff"
+    big_x, big_z = x / y, (1 - x - y) / y
+    linear = (
+        3.2406 * big_x - 1.5372 - 0.4986 * big_z,
+        -0.9689 * big_x + 1.8758 + 0.0415 * big_z,
+        0.0557 * big_x - 0.2040 + 1.0570 * big_z,
+    )
+    linear = tuple(max(0.0, c) for c in linear)
+    top = max(linear) or 1.0
+
+    def gamma(c: float) -> int:
+        c /= top
+        c = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+        return round(255 * min(1.0, c))
+
+    return "#" + "".join(f"{gamma(c):02x}" for c in linear)
+
+
+def mireds_hex(mireds: int) -> str:
+    """A white (mireds) as "#rrggbb": warm amber at 500 (2000 K), near white at
+    153 (6500 K). Tanner Helland's fit of the black body, in sRGB."""
+    k = 10_000 / max(1, mireds)  # kelvin / 100: the fit's unit
+    if k <= 66:
+        r, g = 255.0, 99.4708025861 * math.log(k) - 161.1195681661
+        b = 0.0 if k <= 19 else 138.5177312231 * math.log(k - 10) - 305.0447927307
+    else:
+        r = 329.698727446 * (k - 60) ** -0.1332047592
+        g = 288.1221695283 * (k - 60) ** -0.0755148492
+        b = 255.0
+    return "#" + "".join(f"{round(max(0.0, min(255.0, c))):02x}" for c in (r, g, b))

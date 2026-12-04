@@ -3,10 +3,8 @@ from __future__ import annotations
 import pytest
 
 from brick_panel import lock as L
-from brick_panel.controls import brightness_pct
 from brick_panel.controls import check_setpoints
 from brick_panel.controls import Controls
-from brick_panel.controls import light_name
 from brick_panel.demo import DemoHomeAssistant
 from brick_panel.demo import DemoRoom
 from brick_panel.metrics import Metrics
@@ -23,7 +21,6 @@ class Clock:
 @pytest.fixture
 def setup(settings):
     settings["climate"]["pin"] = "2468"
-    settings["lights"]["entities"] = {"light.lamp": "Desk"}
     ha, clock, metrics = DemoHomeAssistant(settings), Clock(), Metrics()
     lock = L.PanelLock("2468", idle_seconds=120, clock=clock)
     return Controls(settings, ha, lock, metrics, DemoRoom()), ha, clock, metrics
@@ -33,7 +30,6 @@ def test_everything_refused_until_unlocked(setup):
     c, ha, _, metrics = setup
     assert c.set_setpoints({"temperature": 71}) == (False, "locked")
     assert c.set_mode("cool") == (False, "locked")
-    assert c.set_light("light.lamp", False) == (False, "locked")
     assert c.unlock("0000")["result"] == L.DENIED
     assert c.unlock("2468")["result"] == L.GRANTED
     assert c.set_setpoints({"temperature": 71}) == (True, "")
@@ -130,26 +126,12 @@ def test_modes_only_the_thermostat_has(setup):
     assert c.set_mode("off") == (True, "")
 
 
-def test_lights_only_the_panels(setup):
-    c, ha, _, metrics = setup
-    c.unlock("2468")
-    assert c.set_light("light.kitchen", True) == (False, "not one of the panel's lights")
-    assert c.set_light("light.lamp", "yes") == (False, "on must be true or false")
-    assert c.set_light("light.lamp", True, 0) == (False, "brightness is 1-100")
-    assert c.set_light("light.lamp", True, 101) == (False, "brightness is 1-100")
-    assert c.set_light("light.lamp", True, 40) == (True, "")
-    assert brightness_pct(ha.attrs("light.lamp")) == 40
-    assert c.set_light("light.lamp", False) == (True, "")
-    assert ha.value("light.lamp") == "off"
-    assert metrics.get("panel_commands_total", action="light_brightness") == 1
-
-
 def test_view(setup):
     c, _, _, _ = setup
     v = c.view()
     assert v["climate"]["targets"] == ["temperature"]
     assert v["climate"]["house"]["average"] == pytest.approx((71.4 + 68.5) / 2)
-    assert v["lights"][0]["name"] == "DESK"
+    assert v["lamp"] is None and v["shows"] is None  # no lamp of its own in these settings
     assert "2468" not in str(v)  # the code never leaves the server
 
 
@@ -163,9 +145,3 @@ def test_house_without_a_sensor(setup):
 def test_check_setpoints_auto_needs_both_known():
     attrs = {"temperature": None, "target_temp_low": None, "target_temp_high": 74}
     assert check_setpoints(attrs, {"target_temp_high": 75}, 64, 76, 5) is None
-
-
-def test_light_name():
-    assert light_name("light.lamp2", {}, {"light.lamp2": "Bedroom"}) == "BEDROOM"
-    assert light_name("light.lamp2", {"friendly_name": "Lamp 2"}, {}) == "LAMP 2"
-    assert light_name("light.living_room", {}, {}) == "LIVING ROOM"

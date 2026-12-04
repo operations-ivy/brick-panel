@@ -3,9 +3,9 @@
 The user's call (2026-12-04): brick1982 sits in the office, and Home
 Assistant's radio on brick2000 can't reach the lamp there. The Pi pairs with
 the Hue Bluetooth bulb itself (HueBLE, the library Home Assistant's own
-integration uses) and holds the one connection the bulb allows. So its row on
-LIGHTS reads and sets it here, and only this lamp can play the shows
-(shows.py): nothing else is wired to them.
+integration uses) and holds the one connection the bulb allows. LAMP, the
+plus's left arm, reads and sets it here, and only this lamp can play the
+shows (shows.py): nothing else is wired to them.
 
     Director  pure: which writes make the lamp look right now (tested)
     HueLamp   the link: a thread with its own asyncio loop, connecting,
@@ -29,6 +29,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -41,6 +42,7 @@ SAVED = Path("~/.config/brick-panel/shows.yaml")
 BRI_STEP = 3  # smaller brightness changes aren't worth a write
 XY_STEP = 0.004  # nor smaller colour changes
 GONE_S = 30  # the bulb silent this long: drop the link and reconnect
+WARM_MIREDS = 370  # a warm white (2700 K): a lamp on that hasn't said its colour
 
 
 def pct_bri(pct: int) -> int:
@@ -103,6 +105,16 @@ class Director:
             ops.append(("bri", f.bri))
             self.sent.bri = f.bri
         return ops
+
+
+def colour(look: Look) -> str | None:
+    """The lamp's colour as "#rrggbb", or None when it's off; a lamp that's on
+    but hasn't said its colour is a warm white."""
+    if not look.on:
+        return None
+    if look.xy is not None:
+        return S.xy_hex(look.xy)
+    return S.mireds_hex(look.mireds or WARM_MIREDS)
 
 
 def restore(look: Look) -> list[tuple]:
@@ -216,18 +228,18 @@ class FakeDriver:
 
 
 class HueLamp:
-    """One Hue Bluetooth lamp: its LIGHTS row, its commands and its shows."""
+    """One Hue Bluetooth lamp: LAMP's view, its commands and its shows."""
 
     def __init__(
         self,
-        entity: str,
+        name: str,
         driver,
         metrics=None,
         max_fps: float = 6.0,
         saved: Path | None = None,
         context: Callable[[], dict] | None = None,
     ):
-        self.entity = entity
+        self.name = name
         self.driver = driver
         self.metrics = metrics
         self.frame_s = 1 / max(0.5, max_fps)
@@ -246,9 +258,10 @@ class HueLamp:
     @classmethod
     def from_settings(cls, settings: dict, metrics=None, context=None) -> HueLamp | None:
         h = settings.get("hue_ble") or {}
-        if not h.get("entity") or not h.get("address"):
+        if not h.get("address"):
             return None
-        return cls(h["entity"], BleDriver(h["address"]), metrics, h.get("max_fps", 6.0), context=context)
+        name = str(h.get("name") or "LAMP")
+        return cls(name, BleDriver(h["address"]), metrics, h.get("max_fps", 6.0), context=context)
 
     # The page's side (the web server's threads).
 
@@ -257,18 +270,24 @@ class HueLamp:
         return bool(self.driver.available) and not self.error
 
     def view(self) -> dict:
-        """The LIGHTS row's fields (as controls.lights_view makes them)."""
+        """LAMP's lamp: on, brightness, its colour now ("#rrggbb", what a show
+        last sent while one plays) and the show or alert playing. Cheap: the
+        page asks a few times a second while LAMP is open (GET /api/lamp)."""
         look = self.driver.look() if self.available else Look()
         with self._lock:
             pending, driving = self._manual, self.director.driving
+            sent = replace(self.director.sent)
         if pending is not None:
             look = pending
+        elif driving is not None and sent.xy is not None:
+            look = sent
         return {
-            "known": True,
+            "name": self.name,
             "available": self.available,
             "on": look.on,
             "pct": bri_pct(look.bri) if look.on else None,
-            "show": S.LABELS.get(driving) if driving else None,
+            "colour": colour(look),
+            "playing": S.LABELS.get(driving) if driving else None,
             "link": self.error,
         }
 
@@ -276,7 +295,6 @@ class HueLamp:
         with self._lock:
             d = self.director
             return {
-                "entity": self.entity,
                 "choices": [{"id": s, "label": S.LABELS[s]} for s in S.SHOWS],
                 "show": d.show,
                 "red_alert": d.red_alert,
@@ -353,11 +371,11 @@ class HueLamp:
                 await self.driver.connect()
                 self.error = ""
                 self._gauge(1)
-                log.info("lamp: %s connected", self.entity)
+                log.info("lamp: %s connected", self.name)
                 backoff = 5.0
                 await self._serve()
             except Exception as e:  # noqa: BLE001 - any failure means: drop the link and try again
-                log.warning("lamp: %s: %s", self.entity, e)
+                log.warning("lamp: %s: %s", self.name, e)
                 if self.metrics is not None:
                     self.metrics.inc("panel_lamp_reconnects_total")
             self.error = "NOT CONNECTED"

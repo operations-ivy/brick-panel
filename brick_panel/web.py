@@ -10,7 +10,8 @@ POST /api/bench/<id>  the page's frames for that run
 POST /api/unlock      {"code"}: open the panel lock; /api/secure closes it,
                       /api/touch keeps it open (a tap on the panel)
 POST /api/climate     {"setpoints": {...}} or {"mode"}: the thermostat
-POST /api/light       {"entity", "on", "pct"?}: a light
+POST /api/lamp        {"on", "pct"?}: the office lamp (LAMP)
+GET  /api/lamp        the office lamp now (its colour too), for LAMP's bulb
 POST /api/shopping    {"uid", "done"}: tick a shopping list item off, or back on
 POST /api/sound       {"event", "on"} or {"level"}: SETTINGS' sound choices
 POST /api/mute        the mute button: flips sound until quiet hours next start or end
@@ -71,7 +72,7 @@ BOOT = f"{__version__}-{time.time():.0f}"
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
 MAX_BODY = 1 << 20
-CONTROLS = {"/api/unlock", "/api/secure", "/api/touch", "/api/climate", "/api/light", "/api/show"}
+CONTROLS = {"/api/unlock", "/api/secure", "/api/touch", "/api/climate", "/api/lamp", "/api/show"}
 LOCAL_ONLY = {
     "/api/bench",
     "/api/shopping",
@@ -127,8 +128,8 @@ def control(controls: Controls, path: str, body: dict) -> dict:
             ok, why = controls.set_mode(body["mode"])
         else:
             ok, why = controls.set_setpoints(body.get("setpoints"))
-    elif path == "/api/light":
-        ok, why = controls.set_light(body.get("entity"), body.get("on"), body.get("pct"))
+    elif path == "/api/lamp":
+        ok, why = controls.set_lamp(body.get("on"), body.get("pct"))
     elif path == "/api/show":
         ok, why = controls.set_show(body.get("show"), body.get("red_alert"))
     else:
@@ -217,6 +218,10 @@ def handler(panel: Panel):
                 if local:
                     panel.metrics.set("panel_page_seen_timestamp_seconds", time.time())
                 return self.send_json(panel.state(local=local))
+            if path == "/api/lamp":
+                # LAMP's swatch, a few times a second while it's open.
+                lamp = panel.controls and panel.controls.lamp
+                return self.send_json(lamp.view() if lamp else {})
             if path == "/api/bench":
                 return self.send_json(asdict(panel.perf.last_bench) if panel.perf.last_bench else {})
             if path == "/room.json":
