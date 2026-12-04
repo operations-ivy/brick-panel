@@ -30,6 +30,20 @@ log = logging.getLogger(__name__)
 EMERGENCY_SQUAWKS = {"7500": "HIJACK", "7600": "RADIO FAILURE", "7700": "EMERGENCY"}
 MILITARY = 1  # adsb.lol's dbFlags bit for a military aircraft
 MAX_PLANES = 40  # the nearest; a busy sky round an airport is hundreds
+NO_RADAR = {"available": False, "planes": []}  # no url or no point: RADAR says so
+
+
+def _number(v: object) -> float | None:
+    """A JSON number, or None (not True or False, which are ints in Python)."""
+    return v if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+
+def _altitude(alt: object) -> int | str | None:
+    """Feet, "GROUND" (adsb.lol's word for a plane on the ground), or None."""
+    if alt == "ground":
+        return "GROUND"
+    feet = _number(alt)
+    return None if feet is None else round(feet)
 
 
 def plane(a: dict) -> dict | None:
@@ -40,17 +54,17 @@ def plane(a: dict) -> dict | None:
     emergency = EMERGENCY_SQUAWKS.get(squawk)
     if not emergency and a.get("emergency") not in (None, "", "none"):
         emergency = str(a["emergency"]).upper()
-    alt = a.get("alt_baro")
+    knots = _number(a.get("gs"))
     return {
         "id": a.get("hex") or "",
         "call": (a.get("flight") or a.get("r") or a.get("hex") or "?").strip().upper(),
         "type": (a.get("t") or "").upper(),
-        "alt": "GROUND" if alt == "ground" else round(alt) if isinstance(alt, (int, float)) else None,
-        "kt": round(a["gs"]) if isinstance(a.get("gs"), (int, float)) else None,
+        "alt": _altitude(a.get("alt_baro")),
+        "kt": None if knots is None else round(knots),
         "track": a.get("track"),
         "dst": round(float(a["dst"]), 1),
         "dir": round(float(a["dir"]), 1),
-        "climb": a.get("baro_rate") if isinstance(a.get("baro_rate"), (int, float)) else None,
+        "climb": _number(a.get("baro_rate")),
         "emergency": emergency,
         "military": bool((a.get("dbFlags") or 0) & MILITARY),
     }
@@ -106,11 +120,9 @@ class Radar:
             if self._asked is not None and now - self._asked < self.min_seconds:
                 return
             self._asked = now
-            request = urllib.request.Request(self.url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
             try:
-                with self.opener(request, timeout=8) as response:
-                    found = planes(json.loads(response.read()))
-            except Exception as e:  # noqa: BLE001 - RADAR shows the error and the last answer
+                found = self._fetch()
+            except (OSError, ValueError) as e:  # down, timed out, not JSON: the error and the last answer
                 if not self.error:
                     log.warning("radar: %s", e)
                 self.error = "ADS-B FEED OFFLINE"
@@ -120,6 +132,11 @@ class Radar:
             self._count("ok")
         finally:
             self._lock.release()
+
+    def _fetch(self) -> list[dict]:
+        request = urllib.request.Request(self.url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
+        with self.opener(request, timeout=8) as response:
+            return planes(json.loads(response.read()))
 
     def _count(self, result: str) -> None:
         if self.metrics:

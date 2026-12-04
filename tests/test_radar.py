@@ -13,23 +13,47 @@ from brick_panel.radar import planes
 from brick_panel.radar import Radar
 
 URL = "https://adsb.example/v2/point/{lat}/{lon}/{radius}"
-DAL = {"hex": "ad1c67", "flight": "DAL2404 ", "t": "B739", "r": "N944DZ", "alt_baro": 15650, "gs": 351.8,
-       "track": 237.89, "dst": 24.266, "dir": 285.3, "baro_rate": -1088}
+DAL = {
+    "hex": "ad1c67",
+    "flight": "DAL2404 ",
+    "t": "B739",
+    "r": "N944DZ",
+    "alt_baro": 15650,
+    "gs": 351.8,
+    "track": 237.89,
+    "dst": 24.266,
+    "dir": 285.3,
+    "baro_rate": -1088,
+}
 
 
 def test_a_plane_as_the_scope_draws_it():
     (p,) = planes({"ac": [DAL]})
-    assert p == {"id": "ad1c67", "call": "DAL2404", "type": "B739", "alt": 15650, "kt": 352, "track": 237.89,
-                 "dst": 24.3, "dir": 285.3, "climb": -1088, "emergency": None, "military": False}
+    assert p == {
+        "id": "ad1c67",
+        "call": "DAL2404",
+        "type": "B739",
+        "alt": 15650,
+        "kt": 352,
+        "track": 237.89,
+        "dst": 24.3,
+        "dir": 285.3,
+        "climb": -1088,
+        "emergency": None,
+        "military": False,
+    }
 
 
-@pytest.mark.parametrize(("extra", "emergency", "military"), [
-    ({"squawk": "7700"}, "EMERGENCY", False),
-    ({"squawk": "7600"}, "RADIO FAILURE", False),
-    ({"emergency": "lifeguard"}, "LIFEGUARD", False),
-    ({"emergency": "none", "squawk": "1200"}, None, False),
-    ({"dbFlags": 1}, None, True),
-])
+@pytest.mark.parametrize(
+    ("extra", "emergency", "military"),
+    [
+        ({"squawk": "7700"}, "EMERGENCY", False),
+        ({"squawk": "7600"}, "RADIO FAILURE", False),
+        ({"emergency": "lifeguard"}, "LIFEGUARD", False),
+        ({"emergency": "none", "squawk": "1200"}, None, False),
+        ({"dbFlags": 1}, None, True),
+    ],
+)
 def test_emergencies_and_the_military(extra, emergency, military):
     (p,) = planes({"ac": [DAL | extra]})
     assert (p["emergency"], p["military"]) == (emergency, military)
@@ -102,7 +126,8 @@ def test_no_point_no_radar(settings):
     assert Radar.from_settings(settings) is None  # the defaults have no point: never in git
 
 
-def test_the_demo_sky_stays_on_the_scope():
-    for t in range(0, 600, 37):
-        view = DemoRadar(25, clock=lambda t=t: t).view()
-        assert view["planes"] and all(0 <= p["dst"] <= 25 and 0 <= p["dir"] < 360 for p in view["planes"])
+@pytest.mark.parametrize("t", range(0, DemoRadar.LOOP_S, 37))
+def test_the_demo_sky_stays_on_the_scope(t):
+    planes_now = DemoRadar(25, clock=lambda: t).view()["planes"]
+    assert planes_now
+    assert all(0 <= p["dst"] <= 25 and 0 <= p["dir"] < 360 for p in planes_now)

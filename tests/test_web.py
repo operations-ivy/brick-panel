@@ -24,6 +24,7 @@ from brick_panel.lamp import HueLamp
 from brick_panel.metrics import Metrics
 from brick_panel.night import Night
 from brick_panel.perf import Perf
+from brick_panel.radar import NO_RADAR
 from brick_panel.sound import Sound
 from brick_panel.web import is_loopback
 from brick_panel.web import Panel
@@ -325,8 +326,10 @@ def test_every_keyframes_name_is_used_once():
 
 def test_radar_only_when_asked(server):
     base, panel = server
-    assert json.loads(get(base + "/api/radar")[2]) == {"available": False, "planes": []}  # no point: no radar
+    assert json.loads(get(base + "/api/radar")[2]) == NO_RADAR  # no point: no radar
     panel.radar = DemoRadar(25)
     view = json.loads(get(base + "/api/radar")[2])
-    assert view["available"] is True and view["radius_nm"] == 25 and view["planes"]
+    assert view["available"] is True
+    assert view["radius_nm"] == 25
+    assert view["planes"]
     assert "radar" not in panel.state()  # not in the 5 s poll: RADAR asks for itself

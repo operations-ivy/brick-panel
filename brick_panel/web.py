@@ -50,6 +50,7 @@ from . import rum
 from .homelab import alerts_view
 from .homelab import weather_alerts
 from .photos import photos_view
+from .radar import NO_RADAR
 
 if TYPE_CHECKING:
     from .bus import Bus
@@ -230,7 +231,7 @@ def handler(panel: Panel):
             if path == "/api/radar":
                 # RADAR's planes, every few seconds while it's open (radar.py
                 # asks adsb.lol at most every min_seconds).
-                return self.send_json(panel.radar.view() if panel.radar else {"available": False, "planes": []})
+                return self.send_json(panel.radar.view() if panel.radar else NO_RADAR)
             if path == "/api/lamp":
                 # LAMP's swatch, a few times a second while it's open.
                 lamp = panel.controls and panel.controls.lamp
