@@ -29,7 +29,7 @@ def when(photo: dict) -> tuple[str, str] | None:
             return "TAKEN", plate(datetime.date.fromisoformat(photo["taken"]))
         if photo.get("added"):
             return "ADDED", plate(datetime.date.fromtimestamp(photo["added"]))
-    except (TypeError, ValueError, OverflowError, OSError):
+    except (TypeError, ValueError, OverflowError, OSError):  # not a date: no plate, the photo still shows
         pass
     return None
 
@@ -38,20 +38,23 @@ def photos_view(manifest: object, url: str) -> dict:
     """The page's photos, in the Presto's order (oldest first): each with its
     copy's URL (made absolute against the manifest's), its size, and its date.
     Photos without a copy yet (the converter makes older ones' on its next
-    pass) are left out. manifest None: the feed is off or down."""
+    pass) are left out. manifest is the feed's JSON, whatever it is: None when
+    the feed is off or down, and anything but a dict is treated the same."""
     if not isinstance(manifest, dict):
         return {"available": False, "photos": []}
     out = []
     for p in manifest.get("photos") or []:
         if not (isinstance(p, dict) and p.get("panel") and p.get("panel_w") and p.get("panel_h")):
             continue
-        dated = when(p)
-        out.append({
-            "id": p.get("id"),
-            "src": urljoin(url, p["panel"]),
-            "w": int(p["panel_w"]),
-            "h": int(p["panel_h"]),
-            "date": dated[1] if dated else "",
-            "dated": dated[0] if dated else "",
-        })
+        dated, words = when(p) or ("", "")
+        out.append(
+            {
+                "id": p.get("id"),
+                "src": urljoin(url, p["panel"]),
+                "w": int(p["panel_w"]),
+                "h": int(p["panel_h"]),
+                "date": words,
+                "dated": dated,
+            }
+        )
     return {"available": True, "photos": out}

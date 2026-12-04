@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 
+import pytest
+
 from brick_panel.photos import photos_view
 from brick_panel.photos import plate
 from brick_panel.photos import when
@@ -22,8 +24,14 @@ def test_the_copies_in_order_with_absolute_urls():
         "https://presto.example/photo/p1.panel.jpg?v=7",
         "https://presto.example/photo/p2.panel.jpg?v=7",
     ]
-    assert view["photos"][0] | {"src": ""} == {"id": "p1", "src": "", "w": 440, "h": 330, "date": "4 JUL 2019",
-                                               "dated": "TAKEN"}
+    assert view["photos"][0] == {
+        "id": "p1",
+        "src": "https://presto.example/photo/p1.panel.jpg?v=7",
+        "w": 440,
+        "h": 330,
+        "date": "4 JUL 2019",
+        "dated": "TAKEN",
+    }
 
 
 def test_photos_without_a_copy_are_left_out():
@@ -37,10 +45,21 @@ def test_off_or_down():
     assert photos_view({"photos": []}, URL) == {"available": True, "photos": []}
 
 
-def test_the_plate_says_taken_else_added():
-    added = datetime.datetime(2026, 11, 3, 12).timestamp()
-    assert when({"taken": "2019-07-04", "added": added}) == ("TAKEN", "4 JUL 2019")
-    assert when({"taken": None, "added": added}) == ("ADDED", "3 NOV 2026")
-    assert when({"taken": "not a date"}) is None
-    assert when({}) is None
+ADDED = datetime.datetime(2026, 11, 3, 12).timestamp()
+
+
+@pytest.mark.parametrize(
+    ("photo", "want"),
+    [
+        ({"taken": "2019-07-04", "added": ADDED}, ("TAKEN", "4 JUL 2019")),  # the camera's day first
+        ({"taken": None, "added": ADDED}, ("ADDED", "3 NOV 2026")),  # an older photo: when it was added
+        ({"taken": "not a date"}, None),
+        ({}, None),
+    ],
+)
+def test_the_plate_says_taken_else_added(photo, want):
+    assert when(photo) == want
+
+
+def test_the_plates_words():
     assert plate(datetime.date(2024, 2, 29)) == "29 FEB 2024"

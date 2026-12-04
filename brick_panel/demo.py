@@ -118,7 +118,7 @@ def demo_photos(now: float) -> dict:
         "photos": [
             {
                 "id": f"demo{i}",
-                "added": now - 86400 * (30 - i),
+                "added": now - timedelta(days=30 - i).total_seconds(),
                 "taken": taken,
                 "panel_w": w,
                 "panel_h": h,
