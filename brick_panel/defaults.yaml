@@ -29,10 +29,6 @@ feeds:
   # stale_seconds after its source stops answering, then it reads OFFLINE.
   stale_seconds: 300
   sources:
-    # brick9000's board: the BRICK screen.
-    board:
-      url: https://status.brick.nozdormu.cloud/api/state
-      poll_seconds: 30
     # Firing alerts and overwatch: the ALERTS screen, with the weather's warnings.
     prometheus:
       url: https://prometheus.brick.nozdormu.cloud/api/v1/alerts
@@ -202,7 +198,8 @@ plus:
   up: weather
   right: climate
   down: lights
-  left: brick
+  # left: free since BRICK went (the user, 2026-12-04: brick9000's board
+  # shows it); an arm left out has no label and no edge tap.
 
 # Home's billboards; each opens its screen. They stand on the rooftops, left
 # to right, except the one named by hanging, which hangs on chains from the

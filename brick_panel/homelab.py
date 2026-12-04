@@ -1,6 +1,8 @@
-"""What the ALERTS and BRICK screens show, from the feeds' JSON: Prometheus'
-/api/v1/alerts, overwatch's /api/state, brick9000's board /api/state and the
-weather service's warnings. Plain functions over plain data, so they're
+"""What the ALERTS screen shows, from the feeds' JSON: Prometheus'
+/api/v1/alerts, overwatch's /api/state and the weather service's warnings.
+The screen is about the house (the user, 2026-12-04): overwatch and the
+warnings in full, and the homelab's firing alerts as one line, since
+brick9000's board shows them in full; they still count in the condition. Plain functions over plain data, so they're
 tested without a page. The alert rules follow LCARS' (rpi_lcars
 app/panel/infra.py), so both panels agree on the condition."""
 
@@ -23,15 +25,6 @@ WORD_BREAK = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 # The weather service's severities that change the condition.
 WEATHER_LEVEL = {"Extreme": 0, "Severe": 1}
 CONDITIONS = ("RED", "YELLOW", "GREEN")
-# The board's states, worst first.
-BOARD_STATES = ("fail", "warn", "unknown", "active", "ok")
-# The board's fields each screen row keeps.
-VITAL_KEYS = ("node", "cpu", "mem", "temp", "disk", "temp_warn")
-BUILD_KEYS = ("job", "number", "state", "what")
-SHIPPED_KEYS = ("name", "version", "age", "state")
-BOARD_GROUPS = 6
-RECENT_BUILDS = 5
-SHIPPED = 3
 
 
 def words(name: str) -> str:
@@ -152,53 +145,9 @@ def alerts_view(prometheus: object, watch: object, weather: list[dict] | None, n
         # The part of count from Prometheus: the page leaves its sound to the
         # bus while that's live (bus.py).
         "infra_count": len(infra or []),
-        "infra": infra,
+        # The homelab as one line: how many fire and the worst; None while
+        # Prometheus hasn't answered.
+        "homelab": None if infra is None else {"firing": len(infra), "worst": infra[0]["severity"] if infra else None},
         "watch": ow,
         "weather": wx,
-    }
-
-
-def _state(value: object) -> str:
-    return value if value in BOARD_STATES else "unknown"
-
-
-def _pick(d: dict, keys: tuple[str, ...]) -> dict:
-    return {k: d.get(k) for k in keys}
-
-
-def _dicts(items: object) -> list[dict]:
-    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
-
-
-def _group_view(name: str, group: dict) -> dict:
-    checks = _dicts(group.get("checks"))
-    problems = [
-        {"name": c.get("name", "?"), "state": _state(c.get("state")), "detail": c.get("detail", "")}
-        for c in checks
-        if c.get("state") in ("fail", "warn", "unknown")
-    ]
-    problems.sort(key=lambda c: BOARD_STATES.index(c["state"]))
-    return {
-        "name": name.upper(),
-        "state": _state(group.get("state")),
-        "ok": sum(1 for c in checks if c.get("state") in ("ok", "active")),
-        "total": len(checks),
-        "problems": problems,
-    }
-
-
-def brick_view(board: object) -> dict | None:
-    """brick9000's board, cut down to what fits the BRICK screen; None while
-    the board hasn't answered."""
-    if not isinstance(board, dict):
-        return None
-    groups = board.get("groups")
-    groups = groups if isinstance(groups, dict) else {}
-    return {
-        "overall": _state(board.get("overall")),
-        "groups": [_group_view(n, g) for n, g in groups.items() if isinstance(g, dict)][:BOARD_GROUPS],
-        "vitals": [_pick(v, VITAL_KEYS) for v in _dicts(board.get("vitals"))],
-        "recent": [_pick(r, BUILD_KEYS) for r in _dicts(board.get("recent"))[:RECENT_BUILDS]],
-        "shipped": [_pick(s, SHIPPED_KEYS) for s in _dicts(board.get("shipped"))[:SHIPPED]],
-        "internet": (board.get("host") or {}).get("internet"),
     }

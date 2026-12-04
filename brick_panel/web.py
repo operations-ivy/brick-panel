@@ -47,7 +47,6 @@ from urllib.parse import urlsplit
 from . import __version__
 from . import rum
 from .homelab import alerts_view
-from .homelab import brick_view
 from .homelab import weather_alerts
 
 if TYPE_CHECKING:
@@ -195,7 +194,6 @@ class Panel:
             "perf": {"budget_ms": self.perf.budget, "late_ms": self.perf.late_after},
             "weather": weather_state(self.weather, warnings),
             "alerts": alerts_view(self.feed("prometheus"), self.feed("overwatch"), warnings, now),
-            "brick": brick_view(self.feed("board")),
             "feeds": {name: f.age() for name, f in self.feeds.items()},
             "home": self.controls.view() if self.controls else None,
             "household": self.household.view() if self.household else None,

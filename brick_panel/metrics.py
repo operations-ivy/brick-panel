@@ -16,7 +16,7 @@ HELP = {
     ),
     "panel_weather_last_update_timestamp_seconds": ("gauge", "When the weather shown was fetched."),
     "panel_weather_temperature_fahrenheit": ("gauge", "Outside temperature, from the weather source."),
-    "panel_feed_up": ("gauge", "1 while a homelab feed (board, prometheus, overwatch, bus) answers, by feed."),
+    "panel_feed_up": ("gauge", "1 while a homelab feed (prometheus, overwatch, bus) answers, by feed."),
     "panel_bus_events_total": ("counter", "Notification-bus events a subscription picked, by sound."),
     "panel_feed_requests_total": ("counter", "Requests to the homelab's feeds, by feed and result."),
     "panel_ha_up": ("gauge", "1 while Home Assistant answers."),

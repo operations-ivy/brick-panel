@@ -1,7 +1,7 @@
 """JSON from the homelab's own pages, each polled from its own thread so a
-slow one never holds up the page: brick9000's board, Prometheus' alerts and
-overwatch. A feed keeps its last answer while its source is down; `fresh()`
-says whether that answer is still worth showing."""
+slow one never holds up the page: Prometheus' alerts and overwatch. A feed
+keeps its last answer while its source is down; `fresh()` says whether that
+answer is still worth showing."""
 
 from __future__ import annotations
 

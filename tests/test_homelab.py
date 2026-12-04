@@ -110,39 +110,15 @@ def test_alerts_view_counts_what_needs_a_look():
     )
     assert view["condition"] == "YELLOW"
     assert view["count"] == 3
+    assert view["homelab"] == {"firing": 1, "worst": "warning"}  # one line, not the list
+    assert "infra" not in view
 
 
-def test_brick_view():
-    board = {
-        "overall": "warn",
-        "groups": {
-            "cluster": {
-                "state": "warn",
-                "checks": [
-                    {"name": "brick420", "state": "ok", "detail": "Ready"},
-                    {"name": "scrape", "state": "warn", "detail": "down"},
-                    {"name": "api", "state": "fail", "detail": "refused"},
-                ],
-            },
-        },
-        "vitals": [
-            {"node": "brick420", "cpu": 4.5, "mem": 25.7, "temp": 48.0, "disk": 38.5, "temp_warn": False, "x": 1}
-        ],
-        "recent": [{"job": f"j{i}", "number": i, "state": "ok", "what": "passed"} for i in range(9)],
-        "shipped": [{"name": "traefik", "version": "3.7.8", "age": "2h", "state": "ok"}],
-        "host": {"internet": True},
-    }
-    view = homelab.brick_view(board)
-    group = view["groups"][0]
-    assert (group["name"], group["ok"], group["total"]) == ("CLUSTER", 1, 3)
-    assert [p["name"] for p in group["problems"]] == ["api", "scrape"]
-    assert "x" not in view["vitals"][0]
-    assert len(view["recent"]) == homelab.RECENT_BUILDS
-    assert view["internet"] is True
-
-
-def test_brick_view_odd_states_and_no_board():
-    assert homelab.brick_view(None) is None
-    view = homelab.brick_view({"overall": "weird", "groups": {"x": "not a group"}, "vitals": ["junk"]})
-    assert view["overall"] == "unknown"
-    assert view["groups"] == [] and view["vitals"] == []
+def test_alerts_view_homelab_line():
+    assert homelab.alerts_view(None, None, None, now=0)["homelab"] is None  # Prometheus not answering
+    assert homelab.alerts_view(prom(), None, None, now=0)["homelab"] == {"firing": 0, "worst": None}
+    view = homelab.alerts_view(
+        prom(alert("TargetDown", job="a"), alert("NodeDown", "critical", instance="b")), None, None, now=0
+    )
+    assert view["homelab"] == {"firing": 2, "worst": "critical"}
+    assert view["condition"] == "RED"  # the homelab still counts in the condition

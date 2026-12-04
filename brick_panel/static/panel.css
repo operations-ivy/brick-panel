@@ -340,18 +340,6 @@ body {
 .wx-period .r .bar { flex: 1; height: 6px; --c: var(--cyan); }
 .wx-period .r .dry { color: var(--faint); }
 
-/* BRICK */
-.nodes { display: flex; flex-direction: column; gap: 9px; }
-.node { display: grid; grid-template-columns: 84px 1fr 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 3px;
-  align-items: center; }
-.node .name { grid-row: span 2; font-family: var(--pixel); font-size: 11px; letter-spacing: 1px; color: var(--c); }
-.vital { display: grid; grid-template-columns: 34px 1fr 40px; align-items: center; gap: 6px; }
-.vital .k { font-family: var(--pixel); font-size: 8px; letter-spacing: 1px; color: var(--faint); }
-.vital .v { font-size: 18px; line-height: 1; color: var(--dim); text-align: right; }
-.vital .bar { --c: var(--cyan); height: 6px; }
-.vital.warn .bar { --c: var(--amber); }
-.vital.warn .v { color: var(--amber); }
-
 /* ALERTS */
 .condition { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 16px 8px;
   margin-bottom: 16px; border: 2px solid var(--tone); background: var(--panel); --tone: var(--green);

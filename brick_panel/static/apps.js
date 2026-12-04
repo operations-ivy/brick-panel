@@ -1,11 +1,11 @@
-// The app screens' contents: WEATHER, BRICK and ALERTS, plus the shared bits
+// The app screens' contents: WEATHER and ALERTS, plus the shared bits
 // every screen uses. Each screen is rebuilt only when what it shows changes
 // (paint() keeps the last HTML), never during a screen change (panel.js
 // skips rendering while one runs), and never animates anything but
 // transform/opacity, so the screen changes stay smooth.
 "use strict";
 
-const TITLES = { weather: "WEATHER", climate: "CLIMATE", lights: "LIGHTS", brick: "BRICK", alerts: "ALERTS",
+const TITLES = { weather: "WEATHER", climate: "CLIMATE", lights: "LIGHTS", alerts: "ALERTS",
   calendar: "CALENDAR", shopping: "SHOPPING", settings: "SETTINGS" };
 
 // ---- Shared ----
@@ -176,52 +176,6 @@ function renderWeather(el, state, back) {
     <div class="wx-periods">${cards}</div><div class="foot">${esc(foot)}</div>`);
 }
 
-// ---- BRICK: brick9000's board, on the wall ----
-
-const TONE = { ok: "ok", active: "ok", warn: "warn", unknown: "dim", fail: "bad" };
-const OVERALL = { ok: "ALL GOOD", active: "WORKING", warn: "WARN", unknown: "UNKNOWN", fail: "FAIL" };
-
-function vital(label, value, max, warn) {
-  const text = value === null || value === undefined ? "--" : `${Math.round(value)}${label === "TEMP" ? "°" : "%"}`;
-  return `<div class="vital ${warn ? "warn" : ""}"><span class="k">${label}</span>${bar((value || 0) / max)}<span class="v">${text}</span></div>`;
-}
-
-function renderBrick(el, state, back) {
-  const b = state.brick;
-  const shell = appShell(el, "brick", back);
-  setText(shell.kicker, "HOMELAB // BRICK9000'S BOARD");
-  const age = (state.feeds || {}).board;
-  if (!b) {
-    badge(shell.badge, "NO SIGNAL", "dim");
-    paint(shell.body, box("OFFLINE", `<div class="soon">The board isn't answering${age != null ? `; last seen ${esc(ago(age).toLowerCase())}` : ""}.
-      <br><br><b>// STATUS.BRICK.NOZDORMU.CLOUD</b></div>`, "alarm"));
-    return;
-  }
-  badge(shell.badge, OVERALL[b.overall] || "UNKNOWN", TONE[b.overall]);
-
-  const nodes = b.vitals.map((v) => `<div class="node">
-      <div class="name">${esc((v.node || "?").toUpperCase())}</div>
-      ${vital("CPU", v.cpu, 100, v.cpu > 85)}${vital("MEM", v.mem, 100, v.mem > 90)}
-      ${vital("TEMP", v.temp, 85, v.temp_warn)}${vital("DISK", v.disk, 100, v.disk > 85)}</div>`).join("");
-
-  const groups = b.groups.map((g) => {
-    const p = g.problems[0];
-    const detail = p ? `${p.name} ${p.detail}`.toUpperCase() : `${g.ok}/${g.total} OK`;
-    return `<div class="row ${TONE[g.state]}"><i class="led"></i><span class="k">${esc(g.name)}</span>
-      <span class="v">${esc(detail)}${g.problems.length > 1 ? ` +${g.problems.length - 1}` : ""}</span></div>`;
-  }).join("");
-
-  const builds = b.recent.slice(0, 4).map((r) => `<div class="row ${TONE[r.state] || "dim"}"><i class="led"></i>
-      <span class="k">${esc((r.job || "?").toUpperCase())}<em>#${esc(r.number)}</em></span><span class="v">${esc((r.what || "").toUpperCase())}</span></div>`).join("");
-  const shipped = b.shipped.map((s) => `${esc(s.name)} ${esc(s.version)}`).join(" · ");
-  const net = b.internet === false ? "INTERNET DOWN // " : "";
-
-  paint(shell.body, box("NODES", `<div class="nodes">${nodes || "<div class=\"soon\">NO VITALS</div>"}</div>`) +
-    box("SYSTEMS", `<div class="rows">${groups}</div>`, b.overall === "fail" ? "alarm" : "") +
-    box("BUILDS", `<div class="rows">${builds || "<div class=\"soon\">NO BUILDS</div>"}</div>`) +
-    `<div class="foot">${net}${shipped ? "SHIPPED " + shipped.toUpperCase() + " // " : ""}${esc(ago(age))}</div>`);
-}
-
 // ---- ALERTS: the alert condition ----
 
 const CONDITION_TONE = { RED: "bad", YELLOW: "warn", GREEN: "ok", UNKNOWN: "dim" };
@@ -251,9 +205,12 @@ function renderAlerts(el, state, back) {
   const banner = `<div class="condition ${CONDITION_TONE[a.condition]}"><span class="k">CONDITION</span>
     <span class="v">${esc(a.condition)}</span></div>`;
 
-  const infra = a.infra === null || a.infra === undefined
+  // The homelab as one line: brick9000's board has the list (the user, 2026-12-04).
+  const lab = a.homelab;
+  const homelab = !lab
     ? lines([["bad", "PROMETHEUS OFFLINE", ""]], "", 1)
-    : lines(a.infra.map((x) => [SEVERITY_TONE[x.severity], x.text, x.severity.toUpperCase()]), "ALL SYSTEMS NOMINAL", 5);
+    : lines(lab.firing ? [[SEVERITY_TONE[lab.worst] || "warn", `${lab.firing} FIRING`, "SEE BRICK9000"]] : [],
+      "ALL SYSTEMS NOMINAL", 1);
 
   const weather = a.weather === null || a.weather === undefined
     ? lines([], "NO WARNINGS SOURCE", 1)
@@ -266,16 +223,16 @@ function renderAlerts(el, state, back) {
   } else {
     const items = a.watch.feeds.map((f) => [feedTone(f.severity), `${f.name} ${f.word}`, f.severity >= 2 ? f.line : ""]);
     for (const r of a.watch.recent) items.push([r.live ? "bad" : "warn", r.text, ago(state.now - r.at)]);
-    watch = lines(items, "NO FEEDS", 5);
+    watch = lines(items, "NO FEEDS", 7);
   }
 
   const src = [["PROMETHEUS", feeds.prometheus], ["OVERWATCH", feeds.overwatch]]
     .filter(([name]) => name.toLowerCase() in feeds).map(([name, age]) => `${name} ${ago(age)}`).join(" // ");
 
   paint(shell.body, banner +
-    box("INFRASTRUCTURE", `<div class="rows">${infra}</div>`) +
-    box("WEATHER SERVICE", `<div class="rows">${weather}</div>`) +
     box("OVERWATCH", `<div class="rows">${watch}</div>`) +
+    box("WEATHER SERVICE", `<div class="rows">${weather}</div>`) +
+    box("HOMELAB", `<div class="rows">${homelab}</div>`) +
     `<div class="foot">${esc(src)}</div>`);
 }
 
