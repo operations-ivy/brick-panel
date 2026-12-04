@@ -6,7 +6,11 @@ change and the panel isn't read-only. A setpoint must be one the thermostat's
 mode has, inside Home Assistant's guardrails, with auto's heat and cool at
 least the gap apart. A light must be one of the panel's lights. Home
 Assistant enforces the guardrails too. The lock is LCARS' (lock.py), and
-Home Assistant's input_select.lcars_panel_lock overrides it on both panels."""
+Home Assistant's input_select.lcars_panel_lock overrides it on both panels.
+
+One light can be the Pi's own (lamp.py, hue_ble in the settings): the office
+lamp over this Pi's Bluetooth. Its row reads and sets it there, not in Home
+Assistant, and it's the only light with SHOWS."""
 
 from __future__ import annotations
 
@@ -69,9 +73,10 @@ class Controls:
     metrics: Metrics
     room: object = None  # room.Room, when the panel has the sensor
     night: object = None  # night.Night: going dark locks the controls
+    lamp: object = None  # lamp.HueLamp: the light this Pi drives itself
 
     @classmethod
-    def from_settings(cls, settings: dict, ha, metrics: Metrics, room=None, night=None) -> Controls:
+    def from_settings(cls, settings: dict, ha, metrics: Metrics, room=None, night=None, lamp=None) -> Controls:
         c = settings["climate"]
         lock = L.PanelLock(
             c["pin"],
@@ -80,7 +85,7 @@ class Controls:
             c["lockout_seconds"],
             c["max_lockout_seconds"],
         )
-        return cls(settings, ha, lock, metrics, room, night)
+        return cls(settings, ha, lock, metrics, room, night, lamp)
 
     @staticmethod
     def entities(settings: dict) -> list[str]:
@@ -175,6 +180,9 @@ class Controls:
         light_names = self.settings["lights"]["entities"]  # entity -> the name to show
         out = []
         for entity in light_names:
+            if self.own_lamp(entity):
+                out.append({"entity": entity, "name": light_name(entity, {}, light_names), **self.lamp.view()})
+                continue
             state = self.ha.state(entity)
             attrs = (state or {}).get("attributes") or {}
             value = (state or {}).get("state")
@@ -197,19 +205,20 @@ class Controls:
             "lock": self.lock_view(),
             "climate": self.climate_view(),
             "lights": self.lights_view(),
+            "shows": self.lamp.shows_view() if self.lamp is not None else None,
             "send_after_ms": round(s["climate"]["send_after_seconds"] * 1000),
             "step_pct": s["lights"]["step_pct"],
         }
 
     # Commands: (ok, why not).
 
-    def _allowed(self) -> str:
+    def _allowed(self, needs_ha: bool = True) -> str:
         if self.read_only:
             return "read only"
         self.lock_view()  # Home Assistant's override and the idle relock, as of now
         if not self.lock.can_change:
             return "locked"
-        if self.link():
+        if needs_ha and self.link():
             return "no home assistant"
         return ""
 
@@ -252,17 +261,39 @@ class Controls:
             return False, "not a mode this thermostat has"
         return self._send("climate", "set_hvac_mode", "set_hvac_mode", entity_id=c["thermostat"], hvac_mode=mode)
 
+    def own_lamp(self, entity: object) -> bool:
+        return self.lamp is not None and entity == self.lamp.entity
+
     def set_light(self, entity: object, on: object, pct: object = None) -> tuple[bool, str]:
-        if why := self._allowed():
+        if why := self._allowed(needs_ha=not self.own_lamp(entity)):
             return False, why
         if entity not in self.settings["lights"]["entities"]:
             return False, "not one of the panel's lights"
         if not isinstance(on, bool):
             return False, "on must be true or false"
+        if pct is not None and (isinstance(pct, bool) or not isinstance(pct, int) or not 1 <= pct <= 100):
+            return False, "brightness is 1-100"
+        if self.own_lamp(entity):
+            ok, why = self.lamp.command(on, pct if on else None)
+            if ok:
+                self.lock.touch()
+                action = "light_off" if not on else "light_on" if pct is None else "light_brightness"
+                self.metrics.inc("panel_commands_total", action=action)
+            return ok, why
         if not on:
             return self._send("light", "turn_off", "light_off", entity_id=entity)
         if pct is None:
             return self._send("light", "turn_on", "light_on", entity_id=entity)
-        if isinstance(pct, bool) or not isinstance(pct, int) or not 1 <= pct <= 100:
-            return False, "brightness is 1-100"
         return self._send("light", "turn_on", "light_brightness", entity_id=entity, brightness_pct=pct)
+
+    def set_show(self, show: object = None, red_alert: object = None) -> tuple[bool, str]:
+        """SHOWS: pick the office lamp's show ("off" for none), or arm Red alert."""
+        if self.lamp is None:
+            return False, "no lamp of the panel's own"
+        if why := self._allowed(needs_ha=False):
+            return False, why
+        ok, why = self.lamp.choose(show, red_alert)
+        if ok:
+            self.lock.touch()
+            self.metrics.inc("panel_commands_total", action="show")
+        return ok, why

@@ -1,0 +1,235 @@
+"""The office lamp over the Pi's Bluetooth (lamp.py) and its shows (shows.py)."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from brick_panel import lock as L
+from brick_panel import shows as S
+from brick_panel.controls import Controls
+from brick_panel.demo import DemoHomeAssistant
+from brick_panel.demo import DemoRoom
+from brick_panel.lamp import bri_pct
+from brick_panel.lamp import Director
+from brick_panel.lamp import FakeDriver
+from brick_panel.lamp import HueLamp
+from brick_panel.lamp import load_choices
+from brick_panel.lamp import Look
+from brick_panel.lamp import pct_bri
+from brick_panel.lamp import restore
+from brick_panel.metrics import Metrics
+
+CALM = {"condition": "GREEN", "weather": "CLEAR"}
+RED = {"condition": "RED", "weather": "CLEAR"}
+
+
+# ---- The shows ----
+
+
+def test_colours_are_cie_xy():
+    assert S.rgb_xy(255, 0, 0) == pytest.approx((0.64, 0.33), abs=0.01)
+    assert S.rgb_xy(0, 0, 255) == pytest.approx((0.15, 0.06), abs=0.01)
+    assert S.rgb_xy(0, 0, 0) == (0.3127, 0.3290)  # black: the white point, not a division by zero
+
+
+@pytest.mark.parametrize("name", [*S.SHOWS, S.ALERT])
+def test_every_frame_is_in_the_bulbs_range(name):
+    for i in range(400):
+        f = S.frame(name, 1_700_000_000 + i * 0.17, {"condition": "RED", "weather": "THUNDERSTORM"})
+        assert S.MIN_BRI <= f.bri <= S.MAX_BRI
+        assert 0 < f.xy[0] < 0.8 and 0 < f.xy[1] < 0.9
+
+
+def test_breathe_goes_dark_then_changes_colour():
+    assert S.breathe(0.0, {}).bri == S.bri(0.08)  # the dark point
+    assert S.breathe(2.0, {}).bri == S.MAX_BRI  # the top of the breath
+    assert S.breathe(1.0, {}).xy != S.breathe(5.0, {}).xy  # the next breath, the next colour
+    assert S.breathe(12.0, {}).xy == S.breathe(0.0, {}).xy  # three colours round
+
+
+def test_rainbow_goes_round_the_wheel():
+    colours = {S.rainbow(t, {}).xy for t in range(0, 90, 15)}
+    assert len(colours) == 6
+    assert S.rainbow(0, {}).xy == S.rainbow(S.RAINBOW_LAP_S, {}).xy
+
+
+def test_storm_strikes_more_in_wet_weather():
+    def strikes(ctx):
+        return sum(S.storm(k * S.STORM_SLOT_S, ctx).bri == S.MAX_BRI for k in range(2000))
+
+    dry, wet = strikes({"weather": "CLEAR"}), strikes({"weather": "LIGHT RAIN"})
+    assert 0 < dry < wet
+    assert S.stormy({"weather": "Thunderstorms"}) and not S.stormy({"weather": None})
+
+
+def test_radar_pings_every_three_seconds():
+    assert S.radar(0.0, {}).bri == S.MAX_BRI
+    assert S.radar(1.1, {}).bri < 40  # faded
+    assert S.radar(1.2, {}).bri > S.radar(1.1, {}).bri  # the echo
+    assert S.radar(3.0, {}).bri == S.MAX_BRI
+    assert S.radar(0.5, {}).xy == S.RADAR
+
+
+def test_red_alert_only_while_armed_and_red():
+    assert S.playing("off", True, RED) == S.ALERT
+    assert S.playing("rainbow", True, RED) == S.ALERT  # over any show
+    assert S.playing("rainbow", True, CALM) == "rainbow"
+    assert S.playing("rainbow", False, RED) == "rainbow"  # not armed
+    assert S.playing("off", True, CALM) is None
+    assert S.playing("nonsense", False, CALM) is None
+
+
+# ---- The Director ----
+
+
+def test_a_show_starts_from_the_lamp_and_puts_it_back():
+    d = Director(show="radar")
+    before = Look(True, 120, None, 370)  # a warm white
+    ops = d.tick(0.0, CALM, before)
+    assert ops[0] == ("power", True)
+    assert ("xy", S.RADAR) in ops and ("bri", S.MAX_BRI) in ops
+    assert d.saved == before
+    d.show = "off"
+    assert d.tick(1.0, CALM, Look(True, 30, S.RADAR, None)) == [("mireds", 370), ("bri", 120), ("power", True)]
+    assert d.driving is None and d.saved is None
+
+
+def test_a_show_that_started_with_the_lamp_off_turns_it_off_again():
+    d = Director(show="breathe")
+    d.tick(0.0, CALM, Look(False, None, None, None))
+    d.show = "off"
+    assert d.tick(1.0, CALM, Look()) == [("power", False)]
+
+
+def test_only_changes_are_written():
+    d = Director(show="rainbow")
+    d.tick(0.0, CALM, Look())
+    assert d.tick(0.01, CALM, Look()) == []  # the same colour a moment later: nothing to send
+    assert [op for op, _ in d.tick(30.0, CALM, Look())] == ["xy"]  # a new colour, the same brightness
+
+
+def test_red_alert_takes_over_and_hands_back():
+    d = Director(show="breathe", red_alert=True)
+    d.tick(0.0, CALM, Look(True, 200, None, 300))
+    ops = d.tick(1.0, RED, Look())
+    assert d.driving == S.ALERT and ("xy", S.RED) in ops
+    d.tick(2.0, CALM, Look())
+    assert d.driving == "breathe"  # back to the show, not to the lamp
+    d.red_alert, d.show = True, "off"
+    d.tick(3.0, RED, Look())
+    assert d.tick(4.0, CALM, Look()) == [("mireds", 300), ("bri", 200), ("power", True)]  # the lamp from before
+
+
+def test_a_hand_command_ends_the_show_without_putting_anything_back():
+    d = Director(show="storm")
+    d.tick(0.0, CALM, Look(True, 100, None, 300))
+    d.manual()
+    assert d.show == "off" and d.tick(1.0, CALM, Look()) == []
+
+
+def test_restore_colour():
+    assert restore(Look(True, 50, (0.3, 0.3), None)) == [("xy", (0.3, 0.3)), ("bri", 50), ("power", True)]
+
+
+def test_percent_and_brightness():
+    assert pct_bri(100) == 254 and pct_bri(1) == 3 and pct_bri(0) == 1
+    assert bri_pct(254) == 100 and bri_pct(1) == 1 and bri_pct(None) is None
+
+
+def test_choices_survive_and_ignore_rubbish(tmp_path):
+    saved = tmp_path / "shows.yaml"
+    assert load_choices(saved) == ("off", False)
+    saved.write_text("show: radar\nred_alert: true\n")
+    assert load_choices(saved) == ("radar", True)
+    saved.write_text("show: disco\nred_alert: yes please\n")
+    assert load_choices(saved) == ("off", False)
+
+
+# ---- The link, with a fake bulb ----
+
+
+def connected(tmp_path, driver=None) -> HueLamp:
+    lamp = HueLamp("light.lamp", driver or FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml")
+    asyncio.run(lamp.driver.connect())
+    lamp.error = ""
+    return lamp
+
+
+def test_nothing_until_connected(tmp_path):
+    lamp = HueLamp("light.lamp", FakeDriver(), saved=tmp_path / "shows.yaml")
+    assert lamp.view()["available"] is False
+    assert lamp.command(True, 50) == (False, "lamp not connected")
+    assert lamp.choose("radar") == (False, "lamp not connected")
+
+
+def test_a_hand_command_is_sent_and_stops_the_show(tmp_path):
+    lamp = connected(tmp_path)
+    assert lamp.choose("rainbow") == (True, "")
+    asyncio.run(lamp._step(0.0))
+    assert lamp.shows_view()["playing"] == "RAINBOW DRIFT"
+    assert lamp.command(True, 40) == (True, "")
+    assert lamp.view()["pct"] == 40  # shown at once, before it's sent
+    asyncio.run(lamp._step(1.0))
+    assert lamp.driver.writes[-2:] == [("bri", pct_bri(40)), ("power", True)]
+    assert lamp.shows_view()["show"] == "off" and lamp.view()["show"] is None
+    assert lamp.metrics.get("panel_lamp_writes_total", source="hand") == 1
+
+
+def test_choices_are_checked_and_saved(tmp_path):
+    lamp = connected(tmp_path)
+    assert lamp.choose("disco") == (False, "not one of the shows")
+    assert lamp.choose(red_alert="yes") == (False, "red_alert must be true or false")
+    assert lamp.choose("storm", True) == (True, "")
+    assert load_choices(tmp_path / "shows.yaml") == ("storm", True)
+    again = HueLamp("light.lamp", FakeDriver(), saved=tmp_path / "shows.yaml")
+    assert again.shows_view()["show"] == "storm" and again.shows_view()["red_alert"] is True
+
+
+def test_shows_follow_the_context(tmp_path):
+    lamp = connected(tmp_path)
+    lamp.context = lambda: RED
+    lamp.choose(red_alert=True)
+    asyncio.run(lamp._step(0.0))
+    assert ("xy", S.RED) in lamp.driver.writes
+    assert lamp.metrics.get("panel_lamp_writes_total", source="show") >= 2
+
+
+# ---- On LIGHTS ----
+
+
+@pytest.fixture
+def panel(settings, tmp_path):
+    settings["climate"]["pin"] = "2468"
+    settings["lights"]["entities"] = {"light.lamp": "Office", "light.lamp2": "Bedroom"}
+    ha = DemoHomeAssistant(settings)
+    lamp = connected(tmp_path)
+    lock = L.PanelLock("2468", idle_seconds=120)
+    return Controls(settings, ha, lock, Metrics(), DemoRoom(), lamp=lamp), ha, lamp
+
+
+def test_the_lamp_row_comes_from_the_pi_not_home_assistant(panel):
+    c, ha, lamp = panel
+    rows = {r["entity"]: r for r in c.view()["lights"]}
+    assert rows["light.lamp"]["name"] == "OFFICE"
+    assert rows["light.lamp"]["available"] is True and rows["light.lamp"]["pct"] == bri_pct(200)
+    assert c.view()["shows"]["entity"] == "light.lamp"
+
+
+def test_the_lamp_and_its_shows_need_the_lock_but_not_home_assistant(panel):
+    c, ha, lamp = panel
+    assert c.set_show("radar") == (False, "locked")
+    assert c.set_light("light.lamp", True, 30) == (False, "locked")
+    c.unlock("2468")
+    ha.error = "DOWN"  # Home Assistant gone: the lamp still works
+    assert c.set_light("light.lamp", True, 30) == (True, "")
+    assert c.set_show("radar") == (True, "")
+    assert c.set_light("light.lamp2", True) == (False, "no home assistant")
+    assert c.set_light("light.lamp", True, 300) == (False, "brightness is 1-100")
+
+
+def test_no_shows_without_a_lamp(settings):
+    c = Controls(settings, DemoHomeAssistant(settings), L.PanelLock("1"), Metrics())
+    assert c.view()["shows"] is None
+    assert c.set_show("radar") == (False, "no lamp of the panel's own")

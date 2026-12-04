@@ -16,6 +16,7 @@ const TARGET_NAMES = { target_temp_low: "HEAT TO", target_temp_high: "COOL TO" }
 const flight = {
   climate: { pending: {}, timer: null, sent: {}, sentAt: 0, mode: null, modeAt: 0 },
   lights: { pending: {}, timer: null, sent: {} }, // sent: entity -> { values, at }
+  shows: { sent: null }, // { values: {show?, red_alert?}, at }
 };
 let lastTouch = 0;
 
@@ -165,6 +166,36 @@ function flushLights() {
   f.pending = {};
 }
 
+// ---- Shows: the office lamp's (lamp.py), only that lamp ----
+
+function showsShown(s) {
+  const f = flight.shows, out = { ...s };
+  if (f.sent) {
+    const done = Object.entries(f.sent.values).every(([k, v]) => s[k] === v);
+    if (done || now() - f.sent.at > CONFIRM_MS) f.sent = null;
+    else Object.assign(out, f.sent.values);
+  }
+  return out;
+}
+
+function chooseShow(values) {
+  const h = hass();
+  if (!h || !h.shows || !h.shows.available || !h.lock.can_change) return;
+  flight.shows.sent = { values, at: now() };
+  ask("/api/show", values);
+  renderLights(screens.lights, state, backOf("lights"));
+}
+
+function showsBox(h, can) {
+  const s = showsShown(h.shows);
+  const usable = can && s.available;
+  const keys = [{ id: "off", label: "OFF" }, ...s.choices].map((c) =>
+    `<button class="key show ${c.id === s.show ? "on" : ""}" data-act="show" data-arg="${esc(c.id)}" ${usable ? "" : "disabled"}>${esc(c.label)}</button>`).join("");
+  const alarm = `<button class="key show alarm ${s.red_alert ? "on" : ""}" data-act="red-alert" ${usable ? "" : "disabled"}>RED ALERT${s.red_alert ? " ARMED" : ""}</button>`;
+  const note = s.available ? "" : `<div class="show-note">LAMP NOT CONNECTED</div>`; // the office row names the show playing
+  return box("SHOWS", `<div class="shows">${keys}${alarm}</div>${note}`, s.playing ? "live" : "");
+}
+
 // ---- The keypad: digits shuffled every time it opens ----
 
 const keypads = {};
@@ -274,6 +305,8 @@ const ACTIONS = {
   "light-toggle": (entity) => toggleLight(entity),
   "light-up": (entity) => stepLight(entity, hass() ? hass().step_pct : 10),
   "light-down": (entity) => stepLight(entity, -(hass() ? hass().step_pct : 10)),
+  show: (id) => chooseShow({ show: id }),
+  "red-alert": () => { const h = hass(); if (h && h.shows) chooseShow({ red_alert: !showsShown(h.shows).red_alert }); },
   unlock: () => openKeypad(current),
   secure: async () => {
     flushClimate();
@@ -415,7 +448,8 @@ function renderLights(el, st, back) {
     rows = h.lights.slice(0, 5).map((light) => {
       const l = lightShown(light);
       const usable = can && l.available;
-      const state_ = !l.known ? "--" : !l.available ? "UNAVAILABLE" : l.on ? (l.pct === null ? "ON" : `ON ${l.pct}%`) : "OFF";
+      const state_ = !l.known ? "--" : !l.available ? (l.link || "UNAVAILABLE") : l.show ? l.show
+        : l.on ? (l.pct === null ? "ON" : `ON ${l.pct}%`) : "OFF";
       const fill = l.on ? (l.pct === null ? 1 : l.pct / 100) : 0;
       return `<div class="light ${l.on ? "on" : ""} ${l.available ? "" : "gone"}">
         <div class="top"><span class="name">${esc(l.name)}</span><span class="st">${esc(state_)}</span></div>
@@ -428,7 +462,8 @@ function renderLights(el, st, back) {
     }).join("");
     if (h.lights.length > 5) rows += `<div class="foot">+${h.lights.length - 5} MORE IN THE SETTINGS (THE FIRST 5 SHOWN)</div>`;
   }
-  paint(shell.body, `<div class="lights">${rows}</div>` + lockBar(h));
+  if (h.shows) rows += showsBox(h, can);
+  paint(shell.body, `<div class="lights ${h.shows ? "compact" : ""}">${rows}</div>` + lockBar(h)); // compact: room for SHOWS
 }
 
 // Called by panel.js's render(), and after a tap or an answer.

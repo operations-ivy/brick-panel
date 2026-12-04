@@ -82,6 +82,16 @@ lights:
   entities: {}
   step_pct: 10
 
+hue_ble:
+  # One Hue Bluetooth bulb this Pi drives itself, over its own Bluetooth
+  # (lamp.py): no Home Assistant. Its entity (one of lights.entities) keeps its
+  # row on LIGHTS, read and set here, and gets the SHOWS. Pair it once with
+  # the bulb discoverable (the Hue app: Settings > Voice assistants). The
+  # address stays in the Pi's own settings.yaml. Empty: none.
+  entity: ""
+  address: ""
+  max_fps: 6  # show frames a second at most (a write takes 100-200 ms)
+
 calendar:
   # CALENDAR: Home Assistant calendar entities (e.g. Google Calendar through
   # its integration). Their names can say where the house is, so they go only

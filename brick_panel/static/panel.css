@@ -445,6 +445,15 @@ body {
 .key.step { height: 52px; font-family: var(--term); font-size: 34px; letter-spacing: 0; }
 .key.toggle { height: 52px; font-size: 15px; letter-spacing: 3px; }
 .key.toggle.on { --kc: var(--amber); color: var(--void); background: var(--amber); }
+.lights.compact { gap: 8px; }
+.lights.compact .light { padding: 8px 12px 10px; }
+.lights.compact .light .bar { margin: 6px 0 8px; }
+.lights.compact .key.step, .lights.compact .key.toggle { height: 44px; }
+.shows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.key.show { height: 42px; font-size: 12px; letter-spacing: 1px; }
+.key.show.on { --kc: var(--cyan); color: var(--void); background: var(--cyan); }
+.key.show.alarm.on { --kc: var(--red); color: var(--void); background: var(--red); }
+.show-note { margin-top: 6px; font-size: 18px; color: var(--red); }
 
 /* The keypad: over the screen's body, shown and hidden by opacity only. */
 .keypad {
