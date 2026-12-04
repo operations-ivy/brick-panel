@@ -2,8 +2,8 @@
 /api/v1/alerts, overwatch's /api/state and the weather service's warnings.
 The screen is about the house (the user, 2026-12-04): overwatch and the
 warnings in full, and the homelab's firing alerts as one line, since
-brick9000's board shows them in full; they still count in the condition. Plain functions over plain data, so they're
-tested without a page. The alert rules follow LCARS' (rpi_lcars
+brick9000's board shows them in full; they still count in the condition.
+Plain functions over plain data, so they're tested without a page. The alert rules follow LCARS' (rpi_lcars
 app/panel/infra.py), so both panels agree on the condition."""
 
 from __future__ import annotations
@@ -127,6 +127,14 @@ def condition(infra: list | None, watch: dict | None, weather: list | None) -> s
     return CONDITIONS[min(levels)]
 
 
+def homelab_line(infra: list[dict] | None) -> dict | None:
+    """The homelab as ALERTS' one line: how many alerts fire and the worst
+    severity (infra_alerts sorts worst first); None until Prometheus answers."""
+    if infra is None:
+        return None
+    return {"firing": len(infra), "worst": infra[0]["severity"] if infra else None}
+
+
 def alerts_view(prometheus: object, watch: object, weather: list[dict] | None, now: float) -> dict:
     """The ALERTS screen: the condition, how many things need a look, and each source's list."""
     infra = infra_alerts(prometheus)
@@ -145,9 +153,7 @@ def alerts_view(prometheus: object, watch: object, weather: list[dict] | None, n
         # The part of count from Prometheus: the page leaves its sound to the
         # bus while that's live (bus.py).
         "infra_count": len(infra or []),
-        # The homelab as one line: how many fire and the worst; None while
-        # Prometheus hasn't answered.
-        "homelab": None if infra is None else {"firing": len(infra), "worst": infra[0]["severity"] if infra else None},
+        "homelab": homelab_line(infra),
         "watch": ow,
         "weather": wx,
     }
