@@ -189,9 +189,9 @@ room:
 
 # The plus: Home in the middle, an app on each arm. Swap names to rearrange.
 plus:
-  up: weather
-  right: climate
+  up: climate      # SKY & HOUSE: the weather and the thermostat, one screen
   left: lamp
+  # right: free until RADAR (the user, 2026-12-04).
   # down: free until PHOTOS (LIGHTS went, 2026-12-04); an arm left out has
   # no label and no edge tap.
 

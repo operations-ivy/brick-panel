@@ -33,7 +33,7 @@ const Scene = (() => {
   ];
   // Which rooftops the billboards take, by how many there are.
   const SLOTS = { 1: [1], 2: [0, 2], 3: [0, 1, 2] };
-  const COLOURS = { alerts: "--red", calendar: "--cyan", shopping: "--green", weather: "--sodium",
+  const COLOURS = { alerts: "--red", calendar: "--cyan", shopping: "--green",
     climate: "--rose", lamp: "--violet" };
 
   function paintCity(canvas, rigs) {
