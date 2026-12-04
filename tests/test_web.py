@@ -312,3 +312,10 @@ def test_a_bad_guest_mode_is_refused(guest_server):
     base, _ = guest_server
     answer = post(base + "/api/guest", {"on": "yes"})
     assert not answer["ok"] and answer["guest"] == {"on": False}
+
+
+def test_every_keyframes_name_is_used_once():
+    # Two @keyframes of one name: the last wins everywhere (2026-12-04: the
+    # show tiles' breathe and drift took over Home's arrows and snow).
+    names = re.findall(r"@keyframes ([\w-]+)", (STATIC / "panel.css").read_text())
+    assert len(names) == len(set(names)), sorted(n for n in set(names) if names.count(n) > 1)
