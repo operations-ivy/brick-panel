@@ -12,7 +12,7 @@ from brick_panel import settings as S
 
 def test_defaults_have_the_plus_and_portrait():
     s = S.load()
-    assert s["plus"] == {"up": "climate", "left": "lamp", "down": "photos"}  # right: RADAR, to come
+    assert s["plus"] == {"up": "climate", "left": "lamp", "down": "photos", "right": "radar"}
     assert s["billboards"] == ["alerts", "calendar", "shopping"]
     assert s["hanging"] == "alerts"
     assert s["kiosk"]["rotation"] == 270

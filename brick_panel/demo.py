@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import math
 import tempfile
 import time
 from datetime import datetime
@@ -318,3 +319,49 @@ class DemoHomeAssistant:
 
     def start(self) -> None:
         pass
+
+
+class DemoRadar:
+    """A made-up sky: planes on straight lines across the scope, one squawking
+    7700 and one military, moving with the clock (no network)."""
+
+    # (call, type, alt, knots, track, x nm east, y nm north at t = 0)
+    FLIGHTS = [
+        ("DAL2404", "B739", 15650, 352, 238, 14.0, 9.0, None, False),
+        ("SWA1187", "B38M", 31000, 448, 75, -18.0, -4.0, None, False),
+        ("N172SP", "C172", 2500, 105, 310, 3.0, -2.5, None, False),
+        ("UAL88", "B77W", 37000, 489, 120, -6.0, 15.0, None, False),
+        ("RCH455", "C17", 24000, 410, 20, 4.0, -19.0, None, True),
+        ("AAL1966", "A321", 8200, 260, 200, 9.0, 6.0, "EMERGENCY", False),
+    ]
+
+    def __init__(self, radius_nm: int = 25, clock=time.time) -> None:
+        self.radius_nm, self.clock = radius_nm, clock
+
+    def view(self) -> dict:
+        t = self.clock() % 600 / 3600  # hours into a 10-minute loop
+        out = []
+        for call, kind, alt, kt, track, x0, y0, emergency, military in self.FLIGHTS:
+            rad = math.radians(track)
+            x = (x0 + math.sin(rad) * kt * t + self.radius_nm) % (2 * self.radius_nm) - self.radius_nm
+            y = (y0 + math.cos(rad) * kt * t + self.radius_nm) % (2 * self.radius_nm) - self.radius_nm
+            dst = math.hypot(x, y)
+            if dst > self.radius_nm:
+                continue
+            out.append(
+                {
+                    "id": call.lower(),
+                    "call": call,
+                    "type": kind,
+                    "alt": alt,
+                    "kt": kt,
+                    "track": track,
+                    "dst": round(dst, 1),
+                    "dir": round(math.degrees(math.atan2(x, y)) % 360, 1),
+                    "climb": None,
+                    "emergency": emergency,
+                    "military": military,
+                }
+            )
+        out.sort(key=lambda p: p["dst"])
+        return {"available": True, "radius_nm": self.radius_nm, "planes": out, "age": 2.0, "error": ""}

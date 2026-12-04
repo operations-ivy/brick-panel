@@ -14,6 +14,7 @@ from brick_panel.controls import Controls
 from brick_panel.demo import demo_feeds
 from brick_panel.demo import demo_settings
 from brick_panel.demo import DemoHomeAssistant
+from brick_panel.demo import DemoRadar
 from brick_panel.demo import DemoRoom
 from brick_panel.demo import DemoWeather
 from brick_panel.guest import Guest
@@ -320,3 +321,12 @@ def test_every_keyframes_name_is_used_once():
     # show tiles' breathe and drift took over Home's arrows and snow).
     names = re.findall(r"@keyframes ([\w-]+)", (STATIC / "panel.css").read_text())
     assert len(names) == len(set(names)), sorted(n for n in set(names) if names.count(n) > 1)
+
+
+def test_radar_only_when_asked(server):
+    base, panel = server
+    assert json.loads(get(base + "/api/radar")[2]) == {"available": False, "planes": []}  # no point: no radar
+    panel.radar = DemoRadar(25)
+    view = json.loads(get(base + "/api/radar")[2])
+    assert view["available"] is True and view["radius_nm"] == 25 and view["planes"]
+    assert "radar" not in panel.state()  # not in the 5 s poll: RADAR asks for itself

@@ -679,3 +679,44 @@ body {
 .ph-tap { position: absolute; top: 64px; bottom: 0; width: 50%; z-index: 4; }
 .ph-tap.prev { left: 0; }
 .ph-tap.next { right: 0; }
+
+/* ---- RADAR: a round phosphor scope, a turning sweep, the planes as blips ----
+   The sweep turns on the compositor (a transform); blips glide to their new
+   places with a transform transition. */
+.screen[data-screen="radar"] .app-body { padding-top: 12px; }
+.rd-scope { position: relative; width: 420px; height: 420px; margin: 0 auto 12px; border-radius: 50%;
+  background: radial-gradient(circle, #03200f 0%, #011108 62%, var(--void) 72%); overflow: hidden;
+  box-shadow: inset 0 0 30px #00ff4122; }
+.rd-grid { position: absolute; inset: 0; }
+.rd-grid circle, .rd-grid path { fill: none; stroke: #1f7a3c; stroke-width: 1; }
+.rd-grid circle:nth-of-type(3) { stroke: var(--green); stroke-width: 2; filter: drop-shadow(0 0 4px var(--green)); }
+.rd-grid text { fill: var(--green); font-family: var(--pixel); font-size: 10px; text-anchor: middle; opacity: .8; }
+.rd-grid text.rl { font-size: 8px; text-anchor: start; fill: #1f9a4a; }
+.rd-sweep { position: absolute; inset: 14px; border-radius: 50%; will-change: transform;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, #00ff4118 330deg, #00ff4166 359deg,
+    #b8ffcc 360deg); animation: rd-sweep 4s linear infinite; }
+@keyframes rd-sweep { to { transform: rotate(360deg); } }
+.rd-home { position: absolute; left: 206px; top: 206px; width: 8px; height: 8px; background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan); }
+.rd-blips { position: absolute; inset: 0; }
+.rd-blip { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 1.2s linear;
+  --b: var(--green); }
+.rd-blip.military { --b: var(--amber); }
+.rd-blip.emergency { --b: var(--red); }
+.rd-blip .arrow { position: absolute; left: -6px; top: -8px; width: 0; height: 0; border: 6px solid transparent;
+  border-top: 0; border-bottom: 16px solid var(--b); filter: drop-shadow(0 0 4px var(--b)); transform-origin: 6px 8px; }
+.rd-blip .tag { position: absolute; left: 10px; top: -18px; white-space: nowrap; font-size: 15px; line-height: 1;
+  color: var(--b); text-shadow: 0 0 6px var(--b); display: none; }
+.rd-blip.named .tag { display: block; }
+.rd-blip.west .tag { left: auto; right: 10px; }
+.rd-blip.emergency::after { content: ""; position: absolute; left: -16px; top: -16px; width: 32px; height: 32px;
+  border: 2px solid var(--red); border-radius: 50%; animation: rd-alarm 1.2s ease-out infinite; }
+@keyframes rd-alarm { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.rd-row { display: grid; grid-template-columns: 1.2fr .7fr 1fr .8fr 1.1fr; gap: 6px; align-items: baseline;
+  padding: 5px 2px; border-bottom: 1px solid var(--edge); font-size: 19px; line-height: 1; color: var(--text); }
+.rd-row b { font-weight: normal; color: var(--green); text-shadow: var(--glow-green); }
+.rd-row .t { color: var(--dim); }
+.rd-row .d { text-align: right; color: var(--cyan); }
+.rd-row.military b { color: var(--amber); text-shadow: var(--glow-amber); }
+.rd-row.emergency b { color: var(--red); text-shadow: var(--glow-red); }
+.rd-foot { margin-top: 8px; }

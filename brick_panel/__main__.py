@@ -16,6 +16,7 @@ from .controls import Controls
 from .demo import demo_feeds
 from .demo import demo_settings
 from .demo import DemoHomeAssistant
+from .demo import DemoRadar
 from .demo import DemoRoom
 from .demo import DemoWeather
 from .guest import Guest
@@ -28,6 +29,7 @@ from .night import Backlight
 from .night import Night
 from .night import sun_times
 from .perf import Perf
+from .radar import Radar
 from .room import Room
 from .sound import Sound
 from .weather import Weather
@@ -117,6 +119,7 @@ def main(argv: list[str] | None = None) -> None:
         sound=sound,
         guest=guest,
         bus=listener.bus if listener is not None else None,
+        radar=DemoRadar(settings["radar"]["radius_nm"]) if args.demo else Radar.from_settings(settings, metrics),
     )
     if lamp is not None:
         lamp.context = panel.show_context

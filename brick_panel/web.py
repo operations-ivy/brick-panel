@@ -54,6 +54,7 @@ from .photos import photos_view
 if TYPE_CHECKING:
     from .bus import Bus
     from .controls import Controls
+    from .demo import DemoRadar
     from .demo import DemoWeather
     from .feeds import DemoFeed
     from .feeds import JsonFeed
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
     from .metrics import Metrics
     from .night import Night
     from .perf import Perf
+    from .radar import Radar
     from .sound import Sound
     from .weather import Weather
 
@@ -165,6 +167,7 @@ class Panel:
     sound: Sound | None = None
     guest: Guest | None = None
     bus: Bus | None = None
+    radar: Radar | DemoRadar | None = None
 
     def screens(self) -> list[str]:
         return ["home", *self.settings["plus"].values(), *self.settings["billboards"], "settings"]
@@ -224,6 +227,10 @@ def handler(panel: Panel):
                 if local:
                     panel.metrics.set("panel_page_seen_timestamp_seconds", time.time())
                 return self.send_json(panel.state(local=local))
+            if path == "/api/radar":
+                # RADAR's planes, every few seconds while it's open (radar.py
+                # asks adsb.lol at most every min_seconds).
+                return self.send_json(panel.radar.view() if panel.radar else {"available": False, "planes": []})
             if path == "/api/lamp":
                 # LAMP's swatch, a few times a second while it's open.
                 lamp = panel.controls and panel.controls.lamp
