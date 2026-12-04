@@ -49,6 +49,7 @@ from . import __version__
 from . import rum
 from .homelab import alerts_view
 from .homelab import weather_alerts
+from .photos import photos_view
 
 if TYPE_CHECKING:
     from .bus import Bus
@@ -173,6 +174,10 @@ class Panel:
         f = self.feeds.get(name)
         return f.fresh() if f is not None else None
 
+    def photos_url(self) -> str:
+        """Where PHOTOS' manifest comes from: the copies' URLs are relative to it."""
+        return self.settings["feeds"]["sources"].get("photos", {}).get("url") or ""
+
     def show_context(self) -> dict:
         """What the office lamp's shows follow (lamp.py): ALERTS' condition
         (Red alert) and the weather's (Storm)."""
@@ -199,6 +204,7 @@ class Panel:
             "home": self.controls.view() if self.controls else None,
             "household": self.household.view() if self.household else None,
             "night": self.night.view() if self.night else None,
+            "photos": {**photos_view(self.feed("photos"), self.photos_url()), "seconds": s["photos"]["seconds"]},
             "bench": asdict(run) if (run := self.perf.pending()) else None,
             "names": self.names if local else [],
             "sound": self.sound.view() if self.sound else None,

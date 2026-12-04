@@ -644,3 +644,38 @@ body {
 #mute.muted .cone { fill: var(--rose); }
 #mute.muted .waves { display: none; }
 #mute.muted .cross { display: inline; }
+
+/* ---- PHOTOS: a neon tube round each photo, its own shape ----
+   Two tubes, a hot pink one hugging the photo and a thin cyan one outside it
+   (a sign-maker's double outline), each a near-white core in a glow. The
+   amber plate under it is the date. The glyph rain falls behind, dimmer than
+   Home's. Photos cross-fade (opacity only). */
+.screen.photos .rain.far { opacity: .3; }
+.screen.photos .rain.near { opacity: .45; }
+.ph-stage { position: absolute; left: 0; right: 0; top: 52px; height: 690px; z-index: 3; pointer-events: none; }
+.ph-unit { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 22px; opacity: 0; transition: opacity 1.4s ease-in-out; }
+.ph-unit.on { opacity: 1; }
+.ph-tube { position: relative; margin: 11px; border: 3px solid #ffe1f4; border-radius: 12px; background: var(--void);
+  box-shadow: 0 0 2px #fff, 0 0 7px var(--magenta), 0 0 18px var(--magenta), 0 0 40px #ff2bd655,
+    inset 0 0 6px var(--magenta); }
+.ph-tube img { display: block; border-radius: 9px; }
+.ph-tube::before { content: ""; position: absolute; inset: -12px; border: 2px solid #d9fcff; border-radius: 19px;
+  box-shadow: 0 0 5px var(--cyan), 0 0 14px var(--cyan), inset 0 0 5px var(--cyan);
+  animation: ph-hum 11s steps(1) infinite; }
+/* Now and then the outer tube catches, like an old sign's. */
+@keyframes ph-hum { 0%, 93%, 95.5%, 100% { opacity: 1; } 93.5%, 96% { opacity: .35; } }
+.ph-plate { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px 7px; background: #150d02;
+  border: 2px solid #7a4f00; box-shadow: 0 0 10px #ffb30033, inset 0 0 8px #ffb30022; }
+.ph-plate .k { font-family: var(--pixel); font-size: 9px; letter-spacing: 2px; color: #b07a10; }
+.ph-plate b { font-family: var(--pixel); font-weight: normal; font-size: 16px; letter-spacing: 3px; color: var(--amber);
+  text-shadow: var(--glow-amber); }
+.ph-empty { position: absolute; left: 30px; right: 30px; top: 380px; z-index: 3; text-align: center;
+  font-family: var(--pixel); font-size: 11px; letter-spacing: 2px; line-height: 1.8; color: var(--dim); }
+.ph-count { position: absolute; right: 18px; bottom: 22px; z-index: 3; font-family: var(--pixel); font-size: 9px;
+  letter-spacing: 2px; color: var(--faint); }
+/* A tap on the right half: the next photo; the left: the one before. Below
+   the HOME edge, so that edge still goes home. */
+.ph-tap { position: absolute; top: 64px; bottom: 0; width: 50%; z-index: 4; }
+.ph-tap.prev { left: 0; }
+.ph-tap.next { right: 0; }

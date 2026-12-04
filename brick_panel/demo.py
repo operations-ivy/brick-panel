@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import tempfile
 import time
 from datetime import datetime
@@ -86,7 +87,46 @@ def demo_feeds() -> dict[str, DemoFeed]:
             },
         ]
     }
-    return {"prometheus": DemoFeed(prometheus), "overwatch": DemoFeed(overwatch)}
+    return {"prometheus": DemoFeed(prometheus), "overwatch": DemoFeed(overwatch), "photos": DemoFeed(demo_photos(now))}
+
+
+def _sunset(w: int, h: int, top: str, bottom: str) -> str:
+    """A made-up photo (a sky, a sun, hills), as an SVG data URL: the demo
+    needs no network."""
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+        f'<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/>'
+        f'<stop offset="1" stop-color="{bottom}"/></linearGradient></defs>'
+        f'<rect width="{w}" height="{h}" fill="url(#s)"/>'
+        f'<circle cx="{w * 0.62:.0f}" cy="{h * 0.58:.0f}" r="{min(w, h) * 0.16:.0f}" fill="#ffd27a"/>'
+        f'<path d="M0 {h * 0.7:.0f} Q{w * 0.3:.0f} {h * 0.55:.0f} {w * 0.55:.0f} {h * 0.72:.0f} T{w} {h * 0.66:.0f}'
+        f'V{h}H0Z" fill="#1b1030"/></svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+def demo_photos(now: float) -> dict:
+    """The Presto's manifest with three photos: landscape, portrait, a square
+    one from before the copies had dates."""
+    shapes = [
+        (440, 330, "#ff6fb5", "#3a1a6e", "2019-07-04"),
+        (440, 587, "#40c8ff", "#162a5c", "2023-12-24"),
+        (440, 440, "#ffb347", "#5a1d3a", None),
+    ]
+    return {
+        "version": 1,
+        "photos": [
+            {
+                "id": f"demo{i}",
+                "added": now - timedelta(days=30 - i).total_seconds(),
+                "taken": taken,
+                "panel_w": w,
+                "panel_h": h,
+                "panel": _sunset(w, h, top, bottom),
+            }
+            for i, (w, h, top, bottom, taken) in enumerate(shapes)
+        ],
+    }
 
 
 def demo_settings(settings: dict, night: bool = False) -> dict:
