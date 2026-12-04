@@ -8,7 +8,28 @@
 const Photos = (() => {
   const STAGE_H = 690; // .ph-stage's height: the tube, the gap and the plate fit in it
   const AROUND = 28 + 22 + 40; // the tubes' width round the photo, the gap, the plate
-  let list = [], at = 0, shownId = null, which = 0, changed = 0, seconds = 30, loading = false;
+  // deck: this round's photos, shuffled (the user, 2026-12-04: random order).
+  // Every photo once a round, then a new shuffle; a tap back goes back
+  // through the round. listKey: the list as it was dealt.
+  let list = [], deck = [], listKey = "", at = 0, shownId = null, which = 0, changed = 0, seconds = 30, loading = false;
+
+  function shuffle(a) { // Fisher-Yates
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // A new round. `lead` (a photo's id) starts it, if it's still here (the list
+  // changed under the photo on screen); otherwise the photo just shown isn't
+  // first, so a round never starts with a repeat.
+  function deal(lead) {
+    deck = shuffle(list.slice());
+    const i = deck.findIndex((p) => p.id === (lead || shownId));
+    if (lead && i > 0) deck.unshift(...deck.splice(i, 1));
+    else if (!lead && i === 0 && deck.length > 1) deck.push(deck.shift());
+  }
 
   function build(el, back) {
     if (el.dataset.built) return;
@@ -40,9 +61,13 @@ const Photos = (() => {
 
   // Load and decode it off-screen first, so the fade never shows half a photo.
   function show(i) {
-    if (!list.length || loading) return;
-    at = ((i % list.length) + list.length) % list.length;
-    const p = list[at];
+    if (!deck.length || loading) return;
+    if (i >= deck.length) { // the round's over: a new shuffle
+      deal();
+      i = 0;
+    }
+    at = i < 0 ? deck.length - 1 : i;
+    const p = deck[at];
     changed = Date.now();
     if (p.id === shownId) return;
     const img = new Image();
@@ -56,7 +81,7 @@ const Photos = (() => {
       units[which].classList.add("on");
       units[1 - which].classList.remove("on");
       shownId = p.id;
-      setText(el.querySelector(".ph-count"), list.length > 1 ? `${at + 1} / ${list.length}` : "");
+      setText(el.querySelector(".ph-count"), deck.length > 1 ? `${at + 1} / ${deck.length}` : "");
     });
   }
 
@@ -65,19 +90,26 @@ const Photos = (() => {
     borrowRain(el);
     const view = st.photos || { available: false, photos: [] };
     seconds = Math.max(5, view.seconds || 30);
-    const before = shownId;
     list = view.photos;
     const empty = el.querySelector(".ph-empty");
     if (!list.length) {
       setText(empty, view.available ? "NO PHOTOS YET // UPLOAD AT PRESTO.BRICK.NOZDORMU.CLOUD" : "PRESTO-PHOTOS OFFLINE");
       el.querySelectorAll(".ph-unit").forEach((u) => u.classList.remove("on"));
+      deck = [];
+      listKey = "";
       shownId = null;
       return;
     }
     setText(empty, "");
-    const still = list.findIndex((p) => p.id === before);
-    if (still >= 0) at = still; // the same photo stays put when the list changes round it
-    else show(at);
+    // A new or changed list (a photo added, removed or re-cropped): deal again,
+    // the photo on screen first if it's still in it.
+    const key = list.map((p) => p.src).sort().join(" ");
+    if (key !== listKey) {
+      listKey = key;
+      deal(shownId);
+      at = 0;
+      if (!deck.length || deck[0].id !== shownId) show(0);
+    }
   }
 
   // The next photo every `seconds` while PHOTOS is open and the panel awake
