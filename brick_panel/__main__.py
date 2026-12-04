@@ -6,6 +6,7 @@ import argparse
 import logging
 import signal
 import threading
+from pathlib import Path
 
 from . import __version__
 from . import bus as bus_mod
@@ -20,6 +21,8 @@ from .demo import DemoWeather
 from .guest import Guest
 from .homeassistant import HomeAssistant
 from .household import Household
+from .lamp import FakeDriver
+from .lamp import HueLamp
 from .metrics import Metrics
 from .night import Backlight
 from .night import Night
@@ -88,7 +91,16 @@ def main(argv: list[str] | None = None) -> None:
     guest = Guest.from_settings(settings, metrics)
     night = Night.from_settings(settings, backlight, metrics, sun=sun, guest=guest)
     night.start()
-    controls = Controls.from_settings(settings, ha, metrics, room, night)
+    if args.demo:
+        lamp = HueLamp(
+            next(iter(settings["lights"]["entities"])),
+            FakeDriver(),
+            metrics,
+            saved=Path("/tmp/brick-panel-demo-shows.yaml"),
+        )
+    else:
+        lamp = HueLamp.from_settings(settings, metrics)
+    controls = Controls.from_settings(settings, ha, metrics, room, night, lamp)
     household = Household(settings, ha, metrics)
     perf = Perf(settings["perf"], metrics)
     sound = Sound.from_settings(settings, sun=sun, guest=guest)
@@ -106,6 +118,9 @@ def main(argv: list[str] | None = None) -> None:
         guest=guest,
         bus=listener.bus if listener is not None else None,
     )
+    if lamp is not None:
+        lamp.context = panel.show_context
+        lamp.start()
     host = args.host or settings["server"]["host"]
     port = args.port or settings["server"]["port"]
     server = serve(panel, host, port)

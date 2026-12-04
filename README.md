@@ -61,7 +61,21 @@ The screens:
   Home Assistant's guardrails, big arrows for the setpoint (two in auto,
   kept the gap apart), and the modes.
 - **LIGHTS**: each light in `lights.entities` with its brightness, - and +,
-  and on/off.
+  and on/off. One of them can be the Pi's own (`hue_ble`): the office lamp,
+  a Hue Bluetooth bulb this Pi drives over its own Bluetooth, with no Home
+  Assistant in between (the user, 2026-12-04: Home Assistant's radio on
+  brick2000 can't reach it). Its row reads and sets it directly, and it's the
+  only light with **SHOWS**: NEON BREATHE (a slow breath through the neon
+  colours), RAINBOW DRIFT (once round the wheel every 90 s), STORM (a dark
+  blue sky and lightning, often when the real weather is wet), RADAR PING (a
+  blue sonar ping every 3 s), OFF, and RED ALERT, which you arm: while
+  ALERTS is RED the lamp pulses red over anything else. A hand command stops
+  the show; a show or alert that ends by itself puts the lamp back as it was.
+  The choices survive a restart (`~/.config/brick-panel/shows.yaml`).
+  Pairing, once, with the bulb discoverable (the Hue app: Settings > Voice
+  assistants > Google Home > Make discoverable): the panel pairs on its first
+  connect. The bulb takes one connection, so Home Assistant's own entry for
+  it stays disabled.
 
 - **CALENDAR**: Home Assistant's calendars (`calendar.entities`): the month
   as a grid (a dot per event, today outlined), and an agenda from the day

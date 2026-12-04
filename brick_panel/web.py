@@ -72,7 +72,7 @@ BOOT = f"{__version__}-{time.time():.0f}"
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
 MAX_BODY = 1 << 20
-CONTROLS = {"/api/unlock", "/api/secure", "/api/touch", "/api/climate", "/api/light"}
+CONTROLS = {"/api/unlock", "/api/secure", "/api/touch", "/api/climate", "/api/light", "/api/show"}
 LOCAL_ONLY = {
     "/api/bench",
     "/api/shopping",
@@ -130,6 +130,8 @@ def control(controls: Controls, path: str, body: dict) -> dict:
             ok, why = controls.set_setpoints(body.get("setpoints"))
     elif path == "/api/light":
         ok, why = controls.set_light(body.get("entity"), body.get("on"), body.get("pct"))
+    elif path == "/api/show":
+        ok, why = controls.set_show(body.get("show"), body.get("red_alert"))
     else:
         raise ValueError(f"no control at {path}")
     return {"ok": ok, "why": why, **controls.lock_view()}
@@ -170,6 +172,13 @@ class Panel:
         """A feed's last answer while it's fresh, else None (also when it's off)."""
         f = self.feeds.get(name)
         return f.fresh() if f is not None else None
+
+    def show_context(self) -> dict:
+        """What the office lamp's shows follow (lamp.py): ALERTS' condition
+        (Red alert) and the weather's (Storm)."""
+        warnings = self.weather.alerts()
+        alerts = alerts_view(self.feed("prometheus"), self.feed("overwatch"), warnings, time.time())
+        return {"condition": alerts.get("condition"), "weather": (self.weather.current() or {}).get("condition")}
 
     def state(self, *, local: bool = False) -> dict:
         """What the page shows. The surprise names go only to the panel's own

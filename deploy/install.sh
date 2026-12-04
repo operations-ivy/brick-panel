@@ -22,6 +22,15 @@ if [ "$(python3 -c 'import brick_observe; print("v" + brick_observe.__version__)
         "git+https://github.com/operations-ivy/brick-observe.git@$brick_observe"
 fi
 
+# The office lamp over this Pi's own Bluetooth (brick_panel/lamp.py): HueBLE,
+# the library Home Assistant's Hue BLE integration uses, and the bleak it
+# needs (newer than Debian's 0.22), pinned as a set, without pip resolving.
+hueble="HueBLE==2.4.1 bleak==3.1.0 bleak-retry-connector==4.7.1 bluetooth-adapters==2.4.0 dbus-fast==5.2.0 construct==2.10.70 aiooui==0.1.11 uart-devices==0.1.1 usb-devices==0.5.1"
+if [ "$(python3 -c 'import importlib.metadata as m; print(m.version("HueBLE"))' 2>/dev/null)" != "2.4.1" ]; then
+    # shellcheck disable=SC2086 # one word per package
+    python3 -m pip install --user --break-system-packages --no-deps --quiet $hueble
+fi
+
 mkdir -p ~/.config/brick-panel ~/.config/systemd/user
 if [ ! -f ~/.config/brick-panel/settings.yaml ]; then
     install -m 600 /dev/null ~/.config/brick-panel/settings.yaml
