@@ -69,16 +69,15 @@ def test_state(server):
     assert state["bench"] is None
     assert state["boot"]
     assert state["alerts"]["condition"] == "YELLOW"
-    assert state["alerts"]["infra"][0]["text"] == "TARGET DOWN LCARS"
-    assert state["brick"]["overall"] == "warn"
-    assert set(state["feeds"]) == {"board", "prometheus", "overwatch"}
+    assert state["alerts"]["homelab"] == {"firing": 1, "worst": "warning"}
+    assert "brick" not in state and "left" not in state["plus"]  # BRICK went (2026-12-04)
+    assert set(state["feeds"]) == {"prometheus", "overwatch"}
 
 
 def test_state_without_feeds(settings):
     state = make_panel(settings).state()
-    assert state["brick"] is None
     assert state["alerts"]["condition"] == "GREEN"  # the demo weather answered: no warnings
-    assert state["alerts"]["infra"] is None and state["alerts"]["watch"] is None
+    assert state["alerts"]["homelab"] is None and state["alerts"]["watch"] is None
 
 
 def test_page_and_everything_it_loads(server):

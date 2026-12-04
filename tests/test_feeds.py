@@ -30,17 +30,17 @@ def opener(answers):
 
 def test_feed_keeps_last_answer_until_stale():
     clock, metrics = Clock(), Metrics()
-    feed = JsonFeed("board", "http://x/api/state", 30, 300, metrics, opener([{"a": 1}, OSError("down")]), clock)
+    feed = JsonFeed("prometheus", "http://x/api/state", 30, 300, metrics, opener([{"a": 1}, OSError("down")]), clock)
     assert feed.fresh() is None and feed.age() is None
     assert feed.poll() is True
     assert feed.fresh() == {"a": 1}
-    assert metrics.get("panel_feed_up", feed="board") == 1
+    assert metrics.get("panel_feed_up", feed="prometheus") == 1
 
     clock.t += 200
     assert feed.poll() is False
     assert feed.fresh() == {"a": 1}  # still worth showing
-    assert metrics.get("panel_feed_up", feed="board") == 0
-    assert metrics.get("panel_feed_requests_total", feed="board", result="error") == 1
+    assert metrics.get("panel_feed_up", feed="prometheus") == 0
+    assert metrics.get("panel_feed_requests_total", feed="prometheus", result="error") == 1
 
     clock.t += 101
     assert feed.fresh() is None  # too old to trust
@@ -55,5 +55,5 @@ def test_bad_json_is_an_error():
 def test_from_settings_skips_empty_urls(settings):
     settings["feeds"]["sources"]["overwatch"]["url"] = ""
     feeds = from_settings(settings, Metrics())
-    assert set(feeds) == {"board", "prometheus"}
-    assert feeds["board"].stale_seconds == settings["feeds"]["stale_seconds"]
+    assert set(feeds) == {"prometheus"}
+    assert feeds["prometheus"].stale_seconds == settings["feeds"]["stale_seconds"]

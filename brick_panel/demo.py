@@ -50,56 +50,10 @@ class DemoWeather:
         pass
 
 
-def _check(group: str, name: str, detail: str, state: str = "ok") -> dict:
-    return {"group": group, "name": name, "state": state, "detail": detail}
-
-
 def demo_feeds() -> dict[str, DemoFeed]:
-    """A homelab with something to show on every screen: a warning on the
-    board, one firing alert, overwatch learning."""
+    """A homelab with something to show on ALERTS: one firing alert,
+    overwatch learning."""
     now = time.time()
-    board = {
-        "overall": "warn",
-        "groups": {
-            "cluster": {
-                "state": "warn",
-                "checks": [
-                    _check("cluster", "brick420", "Ready"),
-                    _check("cluster", "brick666", "Ready"),
-                    _check("cluster", "brick2000", "Ready"),
-                    _check("cluster", "control plane", "API up"),
-                    _check("cluster", "scrape lcars", "down 4m", "warn"),
-                ],
-            },
-            "builds": {"state": "ok", "checks": [_check("builds", f"job-{i}", "passed") for i in range(18)]},
-            "argocd": {"state": "ok", "checks": [_check("argocd", "apps", "22/22 synced and healthy")]},
-            "services": {
-                "state": "ok",
-                "checks": [
-                    _check("services", h, "no failed units")
-                    for h in ("brick9000", "brick1982", "brick2000", "brick420")
-                ],
-            },
-            "wigle": {"state": "ok", "checks": [_check("wigle", "last sync", "OK, 3h ago")]},
-        },
-        "vitals": [
-            {"node": "brick420", "cpu": 4.5, "mem": 25.7, "temp": 48.0, "disk": 38.5, "temp_warn": False},
-            {"node": "brick666", "cpu": 5.2, "mem": 25.1, "temp": 56.8, "disk": 14.1, "temp_warn": False},
-            {"node": "brick2000", "cpu": 16.9, "mem": 59.6, "temp": 49.0, "disk": 53.4, "temp_warn": False},
-            {"node": "brick9000", "cpu": 24.8, "mem": 13.4, "temp": 71.2, "disk": 70.3, "temp_warn": True},
-        ],
-        "recent": [
-            {"job": "mirror-repos", "number": 544, "state": "ok", "what": "passed 3m ago"},
-            {"job": "deploy-brick1982", "number": 88, "state": "ok", "what": "passed 41m ago"},
-            {"job": "build-image", "number": 1203, "state": "fail", "what": "failed 2h ago"},
-            {"job": "check-all", "number": 310, "state": "ok", "what": "passed 4h ago"},
-        ],
-        "shipped": [
-            {"name": "traefik", "version": "3.7.8", "age": "2h", "state": "ok"},
-            {"name": "presto", "version": "1.4.0", "age": "1d", "state": "ok"},
-        ],
-        "host": {"internet": True},
-    }
     prometheus = {
         "data": {
             "alerts": [
@@ -132,7 +86,7 @@ def demo_feeds() -> dict[str, DemoFeed]:
             },
         ]
     }
-    return {"board": DemoFeed(board), "prometheus": DemoFeed(prometheus), "overwatch": DemoFeed(overwatch)}
+    return {"prometheus": DemoFeed(prometheus), "overwatch": DemoFeed(overwatch)}
 
 
 def demo_settings(settings: dict, night: bool = False) -> dict:
