@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> None:
     night.start()
     if args.demo:
         lamp = HueLamp(
-            next(iter(settings["lights"]["entities"])),
+            settings["hue_ble"]["name"],
             FakeDriver(),
             metrics,
             saved=Path("/tmp/brick-panel-demo-shows.yaml"),

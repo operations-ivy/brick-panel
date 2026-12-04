@@ -90,14 +90,10 @@ def demo_feeds() -> dict[str, DemoFeed]:
 
 
 def demo_settings(settings: dict, night: bool = False) -> dict:
-    """The settings --demo needs: a code (1982), two lights and a calendar,
+    """The settings --demo needs: a code (1982) and a calendar,
     unless the settings have their own; never dark, unless night (then always);
     sound choices kept in a temporary file, and no quiet hours."""
     settings["climate"]["pin"] = settings["climate"]["pin"] or "1982"
-    settings["lights"]["entities"] = settings["lights"]["entities"] or {
-        "light.lamp": "Desk",
-        "light.bedside": "Bedside",
-    }
     settings["calendar"]["entities"] = settings["calendar"]["entities"] or ["calendar.demo"]
     settings["night"]["window"] = "00:00-23:59" if night else ""
     settings["sound"]["file"] = str(Path(tempfile.gettempdir()) / "brick-panel-demo-sound.yaml")
@@ -199,7 +195,7 @@ class DemoRoom:
 
 class DemoHomeAssistant:
     """Home Assistant, made up, that does what it's told: a heating
-    thermostat, its guardrails, and the settings' lights."""
+    thermostat and its guardrails."""
 
     connected, error, unit = True, "", "°F"
 
@@ -222,9 +218,6 @@ class DemoHomeAssistant:
             c["setpoint_min_entity"]: {"state": "64", "attributes": {}},
             c["setpoint_max_entity"]: {"state": "76", "attributes": {}},
         }
-        for i, entity in enumerate(settings["lights"]["entities"]):
-            on = i == 0
-            self.states[entity] = {"state": "on" if on else "off", "attributes": {"brightness": 178 if on else None}}
         self._events = demo_events(self.now())
         self._items = [
             {"uid": f"item-{i}", "summary": name, "status": "completed" if i in (2, 6) else "needs_action"}
@@ -282,11 +275,6 @@ class DemoHomeAssistant:
                 target_temp_high=74 if auto else None,
                 hvac_action={"heat": "heating", "cool": "idle", "heat_cool": "idle"}.get(mode, "off"),
             )
-        elif service == "turn_off":
-            s["state"], attrs["brightness"] = "off", None
-        elif service == "turn_on":
-            s["state"] = "on"
-            attrs["brightness"] = round(data.get("brightness_pct", 70) * 255 / 100)
 
     def start(self) -> None:
         pass

@@ -1,7 +1,7 @@
-// CLIMATE and LIGHTS: the screens that change things, and their keypad.
+// CLIMATE and LAMP: the screens that change things, and their keypad.
 //
-// The server decides everything (the lock, read-only, the guardrails, which
-// lights): the page only shows what it's told and asks. Taps show at once and
+// The server decides everything (the lock, read-only, the guardrails, the
+// lamp's link): the page only shows what it's told and asks. Taps show at once and
 // gather for send_after_ms before one request goes; what was sent shows until
 // Home Assistant reports it (or CONFIRM_MS pass), as on LCARS. Nothing here
 // animates but transform and opacity.
@@ -15,7 +15,7 @@ const TARGET_NAMES = { target_temp_low: "HEAT TO", target_temp_high: "COOL TO" }
 // What's in flight, per screen.
 const flight = {
   climate: { pending: {}, timer: null, sent: {}, sentAt: 0, mode: null, modeAt: 0 },
-  lights: { pending: {}, timer: null, sent: {} }, // sent: entity -> { values, at }
+  lamp: { pending: null, timer: null, sent: null }, // pending: a brightness; sent: { values, at }
   shows: { sent: null }, // { values: {show?, red_alert?}, at }
 };
 let lastTouch = 0;
@@ -115,58 +115,106 @@ function setMode(mode) {
   renderClimate(screens.climate, state, backOf("climate"));
 }
 
-// ---- Lights ----
+// ---- LAMP: the office lamp (lamp.py), over the Pi's own Bluetooth ----
 
-function lightShown(light) {
-  const f = flight.lights, out = { ...light };
-  const sent = f.sent[light.entity];
-  if (sent) {
-    const done = Object.entries(sent.values).every(([k, v]) => light[k] === v);
-    if (done || now() - sent.at > CONFIRM_MS) delete f.sent[light.entity];
-    else Object.assign(out, sent.values);
+function lampShown(lamp) {
+  const f = flight.lamp, out = { ...lamp };
+  if (f.sent) {
+    const done = Object.entries(f.sent.values).every(([k, v]) => lamp[k] === v);
+    if (done || now() - f.sent.at > CONFIRM_MS) f.sent = null;
+    else Object.assign(out, f.sent.values);
   }
-  if (light.entity in f.pending) Object.assign(out, { on: true, pct: f.pending[light.entity] });
+  if (f.pending !== null) Object.assign(out, { on: true, pct: f.pending });
   return out;
 }
 
-function toggleLight(entity) {
-  const h = hass();
-  const light = h && h.lights.find((l) => l.entity === entity);
-  if (!light || !light.available || !h.lock.can_change) return;
-  const shown = lightShown(light);
-  delete flight.lights.pending[entity];
-  const on = !shown.on;
-  flight.lights.sent[entity] = { values: { on }, at: now() };
-  ask("/api/light", { entity, on });
-  renderLights(screens.lights, state, backOf("lights"));
+function lampUsable(h) {
+  return Boolean(h && h.lamp && h.lamp.available && h.lock.can_change);
 }
 
-function stepLight(entity, delta) {
+function toggleLamp() {
   const h = hass();
-  const light = h && h.lights.find((l) => l.entity === entity);
-  if (!light || !light.available || !h.lock.can_change) return;
-  const shown = lightShown(light);
+  if (!lampUsable(h)) return;
+  const f = flight.lamp;
+  const on = !lampShown(h.lamp).on;
+  clearTimeout(f.timer);
+  f.pending = null;
+  f.sent = { values: { on }, at: now() };
+  ask("/api/lamp", { on });
+  renderLamp(screens.lamp, state, backOf("lamp"));
+}
+
+function stepLamp(delta) {
+  const h = hass();
+  if (!lampUsable(h)) return;
+  const shown = lampShown(h.lamp);
   const was = shown.on && shown.pct !== null ? shown.pct : 0;
   const pct = Math.min(100, Math.max(h.step_pct, was + delta)); // - stops at the lowest step; off is the toggle
   if (pct === was) return;
-  const f = flight.lights;
-  f.pending[entity] = pct;
+  const f = flight.lamp;
+  f.pending = pct;
   clearTimeout(f.timer);
-  f.timer = setTimeout(flushLights, h.send_after_ms);
-  renderLights(screens.lights, state, backOf("lights"));
+  f.timer = setTimeout(flushLamp, h.send_after_ms);
+  renderLamp(screens.lamp, state, backOf("lamp"));
 }
 
-function flushLights() {
-  const f = flight.lights;
+function flushLamp() {
+  const f = flight.lamp;
   clearTimeout(f.timer);
-  for (const [entity, pct] of Object.entries(f.pending)) {
-    f.sent[entity] = { values: { on: true, pct }, at: now() };
-    ask("/api/light", { entity, on: true, pct });
+  if (f.pending === null) return;
+  f.sent = { values: { on: true, pct: f.pending }, at: now() };
+  ask("/api/lamp", { on: true, pct: f.pending });
+  f.pending = null;
+}
+
+// What the lamp is doing, in words.
+function lampWords(l) {
+  if (!l.available) return l.link || "NOT CONNECTED";
+  if (l.playing) return l.playing;
+  if (!l.on) return "OFF";
+  return l.pct === null ? "ON" : `ON ${l.pct}%`;
+}
+
+// The bulb's colour and how bright it glows, as custom properties.
+function bulbStyle(l) {
+  const glow = l.on ? 0.35 + 0.65 * ((l.pct ?? 100) / 100) : 0;
+  return `--lc:${l.colour || "#2a2350"};--la:${glow.toFixed(2)}`;
+}
+
+// While LAMP is open its bulb follows the real one a few times a second
+// (GET /api/lamp, between the page's 5 s polls): only the bulb and the words
+// change, nothing is rebuilt.
+const LIVE_MS = 350;
+let liveBusy = false;
+
+function paintBulb(lamp) {
+  const el = screens.lamp;
+  const bulb = el && el.querySelector(".bulb");
+  if (!bulb) return;
+  const l = lampShown(lamp);
+  bulb.setAttribute("style", bulbStyle(l));
+  bulb.classList.toggle("on", Boolean(l.on));
+  const words = el.querySelector(".lamp-st");
+  if (words && words.textContent !== lampWords(l)) words.textContent = lampWords(l);
+}
+
+setInterval(async () => {
+  if (current !== "lamp" || liveBusy || busy) return;
+  liveBusy = true;
+  try {
+    const lamp = await fetch("/api/lamp", { cache: "no-store" }).then((r) => r.json());
+    const h = hass();
+    if (lamp && lamp.name && h && h.lamp) {
+      h.lamp = lamp;
+      paintBulb(lamp);
+    }
+  } catch (e) {
+    // the next poll says
   }
-  f.pending = {};
-}
+  liveBusy = false;
+}, LIVE_MS);
 
-// ---- Shows: the office lamp's (lamp.py), only that lamp ----
+// ---- Shows: the office lamp's (lamp.py, shows.py) ----
 
 function showsShown(s) {
   const f = flight.shows, out = { ...s };
@@ -183,17 +231,21 @@ function chooseShow(values) {
   if (!h || !h.shows || !h.shows.available || !h.lock.can_change) return;
   flight.shows.sent = { values, at: now() };
   ask("/api/show", values);
-  renderLights(screens.lights, state, backOf("lights"));
+  renderLamp(screens.lamp, state, backOf("lamp"));
 }
 
+// Each show a tile with a little preview of itself (CSS: transform and
+// opacity only), then NO SHOW and RED ALERT's arming.
 function showsBox(h, can) {
   const s = showsShown(h.shows);
   const usable = can && s.available;
-  const keys = [{ id: "off", label: "OFF" }, ...s.choices].map((c) =>
-    `<button class="key show ${c.id === s.show ? "on" : ""}" data-act="show" data-arg="${esc(c.id)}" ${usable ? "" : "disabled"}>${esc(c.label)}</button>`).join("");
-  const alarm = `<button class="key show alarm ${s.red_alert ? "on" : ""}" data-act="red-alert" ${usable ? "" : "disabled"}>RED ALERT${s.red_alert ? " ARMED" : ""}</button>`;
-  const note = s.available ? "" : `<div class="show-note">LAMP NOT CONNECTED</div>`; // the office row names the show playing
-  return box("SHOWS", `<div class="shows">${keys}${alarm}</div>${note}`, s.playing ? "live" : "");
+  const off = usable ? "" : "disabled";
+  const tiles = s.choices.map((c) => `<button class="tile fx-${esc(c.id)} ${c.id === s.show ? "on" : ""}"
+      data-act="show" data-arg="${esc(c.id)}" ${off}><span class="fx"><i></i><i></i><i></i></span>
+      <span class="label">${esc(c.label)}</span></button>`).join("");
+  const none = `<button class="key show ${s.show === "off" ? "on" : ""}" data-act="show" data-arg="off" ${off}>NO SHOW</button>`;
+  const alarm = `<button class="key show alarm ${s.red_alert ? "on" : ""}" data-act="red-alert" ${off}>RED ALERT${s.red_alert ? " ARMED" : ""}</button>`;
+  return box("SHOWS", `<div class="tiles">${tiles}</div><div class="show-row">${none}${alarm}</div>`, s.playing ? "live" : "");
 }
 
 // ---- The keypad: digits shuffled every time it opens ----
@@ -302,15 +354,15 @@ const ACTIONS = {
   "nudge-up": (target) => nudge(target, 1),
   "nudge-down": (target) => nudge(target, -1),
   mode: (mode) => setMode(mode),
-  "light-toggle": (entity) => toggleLight(entity),
-  "light-up": (entity) => stepLight(entity, hass() ? hass().step_pct : 10),
-  "light-down": (entity) => stepLight(entity, -(hass() ? hass().step_pct : 10)),
+  "lamp-toggle": () => toggleLamp(),
+  "lamp-up": () => stepLamp(hass() ? hass().step_pct : 10),
+  "lamp-down": () => stepLamp(-(hass() ? hass().step_pct : 10)),
   show: (id) => chooseShow({ show: id }),
   "red-alert": () => { const h = hass(); if (h && h.shows) chooseShow({ red_alert: !showsShown(h.shows).red_alert }); },
   unlock: () => openKeypad(current),
   secure: async () => {
     flushClimate();
-    flushLights();
+    flushLamp();
     const answer = await post("/api/secure", {});
     if (answer && state && state.home) state.home.lock = { ...state.home.lock, ...answer };
     renderControls();
@@ -324,10 +376,10 @@ const ACTIONS = {
   "keypad-cancel": () => closeKeypad(current),
 };
 
-// Leaving CLIMATE or LIGHTS: send what's gathered, close the keypad.
+// Leaving CLIMATE or LAMP: send what's gathered, close the keypad.
 function leaveControls(name) {
   if (name === "climate") flushClimate();
-  if (name === "lights") flushLights();
+  if (name === "lamp") flushLamp();
   closeKeypad(name, false);
 }
 
@@ -431,46 +483,37 @@ function renderClimate(el, st, back) {
   paint(shell.body, now_ + scale(c, setpoints, keys) + box("SETPOINT", controls + modes, can ? "live" : "") + lockBar(h));
 }
 
-function renderLights(el, st, back) {
-  const shell = appShell(el, "lights", back);
+function renderLamp(el, st, back) {
+  const shell = appShell(el, "lamp", back);
   const h = st.home;
   lockBadge(shell, h);
-  setText(shell.kicker, "HOME ASSISTANT // LIGHTING CONTROL");
-  if (!h) {
-    paint(shell.body, box("OFFLINE", `<div class="soon">No Home Assistant token in the panel's settings.</div>`, "alarm"));
+  if (!h || !h.lamp) {
+    setText(shell.kicker, "HUE // OVER BLUETOOTH");
+    paint(shell.body, box("NO LAMP", `<div class="soon">No lamp in the panel's settings (hue_ble.address).</div>`, "alarm"));
     return;
   }
   const can = h.lock.can_change;
-  let rows;
-  if (!h.lights.length) {
-    rows = box("NONE", `<div class="soon">No lights in the panel's settings yet (lights.entities).</div>`);
-  } else {
-    rows = h.lights.slice(0, 5).map((light) => {
-      const l = lightShown(light);
-      const usable = can && l.available;
-      const state_ = !l.known ? "--" : !l.available ? (l.link || "UNAVAILABLE") : l.show ? l.show
-        : l.on ? (l.pct === null ? "ON" : `ON ${l.pct}%`) : "OFF";
-      const fill = l.on ? (l.pct === null ? 1 : l.pct / 100) : 0;
-      return `<div class="light ${l.on ? "on" : ""} ${l.available ? "" : "gone"}">
-        <div class="top"><span class="name">${esc(l.name)}</span><span class="st">${esc(state_)}</span></div>
-        ${bar(fill, "glow")}
-        <div class="btns">
-          <button class="key step" data-act="light-down" data-arg="${esc(l.entity)}" ${usable && l.on ? "" : "disabled"}>-</button>
-          <button class="key step" data-act="light-up" data-arg="${esc(l.entity)}" ${usable ? "" : "disabled"}>+</button>
-          <button class="key toggle ${l.on ? "on" : ""}" data-act="light-toggle" data-arg="${esc(l.entity)}" ${usable ? "" : "disabled"}>${l.on ? "ON" : "OFF"}</button>
-        </div></div>`;
-    }).join("");
-    if (h.lights.length > 5) rows += `<div class="foot">+${h.lights.length - 5} MORE IN THE SETTINGS (THE FIRST 5 SHOWN)</div>`;
-  }
-  if (h.shows) rows += showsBox(h, can);
-  paint(shell.body, `<div class="lights ${h.shows ? "compact" : ""}">${rows}</div>` + lockBar(h)); // compact: room for SHOWS
+  const l = lampShown(h.lamp);
+  const usable = can && l.available;
+  setText(shell.kicker, `${l.name} // HUE OVER BLUETOOTH`);
+  const fill = l.on ? (l.pct === null ? 1 : l.pct / 100) : 0;
+  const lamp = box(esc(l.name), `<div class="lamp-now">
+      <div class="bulb ${l.on ? "on" : ""}" style="${bulbStyle(l)}"><i></i></div>
+      <div class="lamp-st ${l.available ? "" : "gone"}">${esc(lampWords(l))}</div></div>
+    ${bar(fill, "glow")}
+    <div class="btns">
+      <button class="key step" data-act="lamp-down" ${usable && l.on ? "" : "disabled"}>-</button>
+      <button class="key step" data-act="lamp-up" ${usable ? "" : "disabled"}>+</button>
+      <button class="key toggle ${l.on ? "on" : ""}" data-act="lamp-toggle" ${usable ? "" : "disabled"}>${l.on ? "ON" : "OFF"}</button>
+    </div>`, l.playing ? "live" : "");
+  paint(shell.body, `<div class="lamp-screen">${lamp}${h.shows ? showsBox(h, can) : ""}</div>` + lockBar(h));
 }
 
 // Called by panel.js's render(), and after a tap or an answer.
 function renderControls() {
   if (!state) return;
   renderClimate(screens.climate, state, backOf("climate"));
-  renderLights(screens.lights, state, backOf("lights"));
+  renderLamp(screens.lamp, state, backOf("lamp"));
   for (const k of Object.values(keypads)) {
     if (!k.open) continue;
     const h = hass();

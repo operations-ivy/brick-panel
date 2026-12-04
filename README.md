@@ -17,9 +17,8 @@ and it holds the panel's own sensor, PIN and Home Assistant token.
 ```
                  [ WEATHER ]
                       ^
-  [ BRICK ]  <    [ HOME ]    >  [ CLIMATE ]
+  [ LAMP ]   <    [ HOME ]    >  [ CLIMATE ]
                       v
-                  [ LIGHTS ]
 ```
 
 Home is a rainy neon city at night: a neon-tube clock that glitches every
@@ -45,13 +44,11 @@ The screens:
 - **WEATHER**: now (conditions, humidity, wind), the weather service's
   warnings, the next three days' temperatures as one line, and six forecast
   periods with rain chances.
-- **BRICK**: brick9000's board on the wall: each node's CPU, memory,
-  temperature and disk, the board's groups (cluster, builds, Argo CD,
-  services, wigle) with their first problem, the latest builds and what
-  shipped.
-- **ALERTS**: the alert condition (GREEN, YELLOW, RED), the worst of
-  Prometheus' firing alerts, overwatch's feeds and recent alerts, and the
-  weather service's warnings (Extreme is RED, Severe is YELLOW). It follows
+- **ALERTS**: the alert condition (GREEN, YELLOW, RED), overwatch's feeds
+  and recent alerts, the weather service's warnings (Extreme is RED, Severe
+  is YELLOW), and the homelab as one line: how many of Prometheus' alerts
+  fire (brick9000's board has the list; BRICK, which showed it here, went
+  on 2026-12-04). The homelab still counts in the condition. It follows
   LCARS' rules, so both panels agree. The billboard on Home shows how many
   things need a look. A new alert sounds once (`alert`); Prometheus' come
   from the notification bus while it's live (below), the moment they fire.
@@ -60,22 +57,24 @@ The screens:
   their average, the humidity), what the system is doing, the setpoints on
   Home Assistant's guardrails, big arrows for the setpoint (two in auto,
   kept the gap apart), and the modes.
-- **LIGHTS**: each light in `lights.entities` with its brightness, - and +,
-  and on/off. One of them can be the Pi's own (`hue_ble`): the office lamp,
-  a Hue Bluetooth bulb this Pi drives over its own Bluetooth, with no Home
-  Assistant in between (the user, 2026-12-04: Home Assistant's radio on
-  brick2000 can't reach it). Its row reads and sets it directly, and it's the
-  only light with **SHOWS**: NEON BREATHE (a slow breath through the neon
-  colours), RAINBOW DRIFT (once round the wheel every 90 s), STORM (a dark
-  blue sky and lightning, often when the real weather is wet), RADAR PING (a
-  blue sonar ping every 3 s), OFF, and RED ALERT, which you arm: while
-  ALERTS is RED the lamp pulses red over anything else. A hand command stops
-  the show; a show or alert that ends by itself puts the lamp back as it was.
-  The choices survive a restart (`~/.config/brick-panel/shows.yaml`).
-  Pairing, once, with the bulb discoverable (the Hue app: Settings > Voice
-  assistants > Google Home > Make discoverable): the panel pairs on its first
-  connect. The bulb takes one connection, so Home Assistant's own entry for
-  it stays disabled.
+- **LAMP**: the office lamp, the Pi's own (`hue_ble`): a Hue Bluetooth bulb
+  this Pi drives over its own Bluetooth, with no Home Assistant in between
+  (the user, 2026-12-04: Home Assistant's radio on brick2000 can't reach it).
+  A bulb that glows in the lamp's colour now (it follows the real one a few
+  times a second while LAMP is open, `GET /api/lamp`), its brightness, - and
+  +, and on/off. Then **SHOWS**, a tile each with a little preview: NEON
+  BREATHE (a slow breath through the neon colours), RAINBOW DRIFT (once round
+  the wheel every 90 s), STORM (a dark blue sky and lightning, often when the
+  real weather is wet), RADAR PING (a blue sonar ping every 3 s); NO SHOW;
+  and RED ALERT, which you arm: while ALERTS is RED the lamp pulses red over
+  anything else. A hand command stops the show; a show or alert that ends by
+  itself puts the lamp back as it was. The choices survive a restart
+  (`~/.config/brick-panel/shows.yaml`). Pairing, once, with the bulb
+  discoverable (the Hue app: Settings > Voice assistants > Google Home > Make
+  discoverable): the panel pairs on its first connect. The bulb takes one
+  connection, so Home Assistant's own entry for it stays disabled. LIGHTS,
+  Home Assistant's other lights, went the same day: the Presto has the
+  bedroom's, and the bottom arm waits for PHOTOS.
 
 - **CALENDAR**: Home Assistant's calendars (`calendar.entities`): the month
   as a grid (a dot per event, today outlined), and an agenda from the day
@@ -151,7 +150,7 @@ There is no slideshow, and won't be: no photos on brick1982 (the user,
 
 ## The controls and the lock
 
-CLIMATE and LIGHTS change things in Home Assistant, so they're locked, as
+CLIMATE and LAMP change things, so they're locked, as
 LCARS' are (the same rules, `lock.py`). Looking is free; changing needs the
 code (`climate.pin`). The keypad's digits are shuffled every time it opens,
 so watching a hand teaches nothing. Three wrong codes lock the keypad out
@@ -215,9 +214,8 @@ home_assistant:
   token: "..."    # the Panel user's long-lived token
 climate:
   pin: "..."
-lights:
-  entities:
-    light.lamp: Office
+hue_ble:
+  address: "AA:BB:CC:DD:EE:FF"   # the office lamp's Bluetooth address: only here
 calendar:
   entities: [calendar.home]   # its name can say where the house is: only here
 room:
@@ -231,9 +229,8 @@ The token and the code only ever go in that file (mode 600), never in git.
 
 `python3 -m brick_panel.settings kiosk.rotation` prints one value.
 
-`feeds.sources` are the homelab pages the panel reads: the board
-(`status.brick.nozdormu.cloud/api/state`), Prometheus' alerts and
-overwatch, each polled on its own thread. An empty `url` turns one off. A
+`feeds.sources` are the homelab pages the panel reads: Prometheus' alerts
+and overwatch, each polled on its own thread. An empty `url` turns one off. A
 feed's last answer is shown for `feeds.stale_seconds` after its source stops
 answering, then that part of the screen reads OFFLINE. Each feed's health is
 `panel_feed_up{feed}` in Prometheus.

@@ -72,21 +72,15 @@ climate:
   # Taps gather this long before one call goes to Home Assistant.
   send_after_seconds: 1.5
 
-lights:
-  # Home Assistant light entities and the names to show (empty: Home
-  # Assistant's names), in order.
-  entities: {}
-  step_pct: 10
-
 hue_ble:
-  # One Hue Bluetooth bulb this Pi drives itself, over its own Bluetooth
-  # (lamp.py): no Home Assistant. Its entity (one of lights.entities) keeps its
-  # row on LIGHTS, read and set here, and gets the SHOWS. Pair it once with
-  # the bulb discoverable (the Hue app: Settings > Voice assistants). The
-  # address stays in the Pi's own settings.yaml. Empty: none.
-  entity: ""
+  # LAMP: one Hue Bluetooth bulb this Pi drives itself, over its own Bluetooth
+  # (lamp.py), no Home Assistant, with the SHOWS. Pair it once with the bulb
+  # discoverable (the Hue app: Settings > Voice assistants). The address stays
+  # in the Pi's own settings.yaml. Empty: no lamp.
+  name: OFFICE
   address: ""
   max_fps: 6  # show frames a second at most (a write takes 100-200 ms)
+  step_pct: 10  # LAMP's - and +
 
 calendar:
   # CALENDAR: Home Assistant calendar entities (e.g. Google Calendar through
@@ -197,9 +191,9 @@ room:
 plus:
   up: weather
   right: climate
-  down: lights
-  # left: free since BRICK went (the user, 2026-12-04: brick9000's board
-  # shows it); an arm left out has no label and no edge tap.
+  left: lamp
+  # down: free until PHOTOS (LIGHTS went, 2026-12-04); an arm left out has
+  # no label and no edge tap.
 
 # Home's billboards; each opens its screen. They stand on the rooftops, left
 # to right, except the one named by hanging, which hangs on chains from the
