@@ -34,7 +34,7 @@ const Scene = (() => {
   // Which rooftops the billboards take, by how many there are.
   const SLOTS = { 1: [1], 2: [0, 2], 3: [0, 1, 2] };
   const COLOURS = { alerts: "--red", calendar: "--cyan", shopping: "--green",
-    climate: "--rose", lamp: "--violet", photos: "--magenta" };
+    climate: "--rose", lamp: "--violet", photos: "--magenta", radar: "--green" };
 
   function paintCity(canvas, rigs) {
     canvas.width = W; canvas.height = CITY_H; // full size again (life.js pixelates it to half after)

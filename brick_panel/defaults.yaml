@@ -192,19 +192,29 @@ room:
   offset: 0
   poll_seconds: 30
 
-# The plus: Home in the middle, an app on each arm. Swap names to rearrange.
+# The plus: Home in the middle, an app on each arm. Swap names to rearrange;
+# an arm left out has no label and no edge tap.
 plus:
   up: climate      # SKY & HOUSE: the weather and the thermostat, one screen
   left: lamp
   down: photos     # PHOTOS: the Presto's photos in a neon frame
-  # right: free until RADAR (the user, 2026-12-04).
+  right: radar     # RADAR: the planes overhead
 
 photos:
   # PHOTOS: the next photo every this many seconds while the screen is open;
   # a tap on the right half is the next one now, the left half the one before.
   seconds: 30
-  # down: free until PHOTOS (LIGHTS went, 2026-12-04); an arm left out has
-  # no label and no edge tap.
+
+radar:
+  # RADAR: the planes within radius_nm of the panel, from adsb.lol's public
+  # ADS-B feed ({lat}, {lon}, {radius} filled in; empty url: off). Asked only
+  # while RADAR is open, at most once every min_seconds.
+  url: https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}
+  radius_nm: 25
+  min_seconds: 10
+  # "lat,lon"; empty: weather.point. Rounded to 2 decimals (about 1 km)
+  # before it's sent. Only in the panel's own settings file, never here.
+  point: ""
 
 # Home's billboards; each opens its screen. They stand on the rooftops, left
 # to right, except the one named by hanging, which hangs on chains from the

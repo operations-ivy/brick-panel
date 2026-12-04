@@ -17,7 +17,7 @@ and it holds the panel's own sensor, PIN and Home Assistant token.
 ```
                 [ SKY+HOUSE ]
                       ^
-  [ LAMP ]   <    [ HOME ]    >  ( RADAR, to come )
+  [ LAMP ]   <    [ HOME ]    >  [ RADAR ]
                       v
                  [ PHOTOS ]
 ```
@@ -59,6 +59,19 @@ The screens:
   things need a look. A new alert sounds once (`alert`); Prometheus' come
   from the notification bus while it's live (below), the moment they fire.
 
+- **RADAR**: the planes overhead, from adsb.lol's public ADS-B feed (no key,
+  ODbL): a round phosphor scope, its rings at a third, two thirds and all of
+  `radar.radius_nm` (25), a sweep turning on the compositor, and each plane
+  a blip pointed along its track that glides to its new place; the nearest
+  five carry callsign and altitude. Under it, the four nearest: callsign,
+  type, altitude (flight levels from 18,000 ft), speed, distance and
+  direction. A 7500, 7600 or 7700 squawk (or adsb.lol's emergency) is red,
+  pulses and takes the badge; a military aircraft is amber. The point is
+  `radar.point`, else `weather.point`, only in the panel's own settings, and
+  rounded to 2 decimals (about 1 km) before it's sent. The page asks
+  `GET /api/radar` every 5 s while RADAR is open, and the server asks
+  adsb.lol at most every `radar.min_seconds` (10): nothing polls while
+  nobody's looking.
 - **PHOTOS**: the Presto's photos (presto-photos' `/manifest.json`, the
   `photos` feed), whole and in their own shape: presto-photos 0.24.0 makes
   each one a copy fitted inside 440x600. A neon tube takes each photo's size

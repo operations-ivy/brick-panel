@@ -25,7 +25,7 @@ const nightEl = document.getElementById("night");
 let state = null;
 let current = "home";
 let busy = false;
-let plus = { up: "climate", left: "lamp", down: "photos" };
+let plus = { up: "climate", left: "lamp", down: "photos", right: "radar" };
 let billboards = ["alerts", "calendar", "shopping"];
 let hanging = "alerts";
 
@@ -129,6 +129,7 @@ async function go(name) {
   hints.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, fill: "forwards" });
   leaveControls(from.dataset.screen);
   leaveHousehold(from.dataset.screen);
+  if (name === "radar") Radar.opened(); // the planes now, not at the next ask
   if (name !== "home") Pizazz.stop(); // Home's covered now
   if (name === "home") renderClock(true);
 
@@ -370,6 +371,7 @@ function render() {
   renderControls();
   renderHousehold();
   Photos.render(screens.photos, state, backOf("photos"));
+  Radar.render(screens.radar, backOf("radar"));
   renderSettings(screens.settings, state, backOf("settings"));
   renderMute();
 }
