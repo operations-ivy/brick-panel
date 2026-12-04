@@ -220,6 +220,17 @@ class TestWithBrickObserve:
         assert notify.match(subs, firing).action == "alert"
         assert notify.match(subs, firing.resolved()) is None
 
+    def test_the_default_subscriptions_skip_overwatch_which_sounds_from_its_feed(self, settings, notify):
+        subs = bus_mod.subscriptions(notify, settings["bus"]["subscriptions"])
+        heads_up = notify.Event(
+            source="overwatch",
+            kind="security.scanner",
+            severity="warning",
+            subject="overwatch/scanner",
+            text="HEADS UP: 1 × META DEVICE (GLASSES?) away from their owner, usually 0",
+        )
+        assert notify.match(subs, heads_up).action == "none"
+
     def test_an_action_that_isnt_a_sound_is_refused(self, notify):
         with pytest.raises(ValueError, match="not a sound"):
             bus_mod.subscriptions(notify, [{"kinds": ["*"], "action": "siren"}])

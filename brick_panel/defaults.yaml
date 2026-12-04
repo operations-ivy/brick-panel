@@ -117,8 +117,12 @@ bus:
   # First match wins (brick_observe.notify.Subscription: kinds globs,
   # min_severity info/warning/critical, sources, states firing/resolved).
   # action: one of sound.events below, or none (picked, and quiet). Every
-  # firing event, as every new Prometheus alert sounded before.
+  # firing event, as every new Prometheus alert sounded before, but
+  # overwatch's: the panel sounds those from its own feed (alerts.overwatch),
+  # so from the bus they'd sound twice (overwatch#33).
   subscriptions:
+    - sources: [overwatch]
+      action: none
     - kinds: ["*"]
       states: [firing]
       action: alert
