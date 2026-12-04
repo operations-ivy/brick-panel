@@ -77,8 +77,9 @@ def test_state(server):
     assert state["alerts"]["condition"] == "YELLOW"
     assert state["alerts"]["homelab"] == {"firing": 1, "worst": "warning"}
     assert "brick" not in state and state["plus"]["left"] == "lamp"  # BRICK went, LAMP came (2026-12-04)
-    assert "down" not in state["plus"]  # LIGHTS went: free until PHOTOS
-    assert set(state["feeds"]) == {"prometheus", "overwatch"}
+    assert state["plus"]["down"] == "photos"
+    assert set(state["feeds"]) == {"prometheus", "overwatch", "photos"}
+    assert [p["date"] for p in state["photos"]["photos"]][:2] == ["4 JUL 2019", "24 DEC 2023"]
 
 
 def test_state_without_feeds(settings):

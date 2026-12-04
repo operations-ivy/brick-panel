@@ -36,6 +36,11 @@ feeds:
     overwatch:
       url: https://overwatch.brick.nozdormu.cloud/api/state
       poll_seconds: 30
+    # PHOTOS: the Presto's photos (presto-photos 0.24.0 and later make each a
+    # copy for this panel, whole and in its own shape).
+    photos:
+      url: https://presto.brick.nozdormu.cloud/manifest.json
+      poll_seconds: 300
 
 home_assistant:
   # CLIMATE and LIGHTS. The token is the Panel user's long-lived token (as
@@ -191,7 +196,13 @@ room:
 plus:
   up: climate      # SKY & HOUSE: the weather and the thermostat, one screen
   left: lamp
+  down: photos     # PHOTOS: the Presto's photos in a neon frame
   # right: free until RADAR (the user, 2026-12-04).
+
+photos:
+  # PHOTOS: the next photo every this many seconds while the screen is open;
+  # a tap on the right half is the next one now, the left half the one before.
+  seconds: 30
   # down: free until PHOTOS (LIGHTS went, 2026-12-04); an arm left out has
   # no label and no edge tap.
 

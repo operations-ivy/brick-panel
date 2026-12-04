@@ -55,5 +55,5 @@ def test_bad_json_is_an_error():
 def test_from_settings_skips_empty_urls(settings):
     settings["feeds"]["sources"]["overwatch"]["url"] = ""
     feeds = from_settings(settings, Metrics())
-    assert set(feeds) == {"prometheus"}
+    assert set(feeds) == {"prometheus", "photos"}
     assert feeds["prometheus"].stale_seconds == settings["feeds"]["stale_seconds"]

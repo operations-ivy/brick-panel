@@ -5,7 +5,7 @@
 // transform/opacity, so the screen changes stay smooth.
 "use strict";
 
-const TITLES = { climate: "SKY+HOUSE", lamp: "LAMP", alerts: "ALERTS",
+const TITLES = { climate: "SKY+HOUSE", lamp: "LAMP", photos: "PHOTOS", alerts: "ALERTS",
   calendar: "CALENDAR", shopping: "SHOPPING", settings: "SETTINGS" };
 
 // ---- Shared ----

@@ -19,7 +19,7 @@ and it holds the panel's own sensor, PIN and Home Assistant token.
                       ^
   [ LAMP ]   <    [ HOME ]    >  ( RADAR, to come )
                       v
-              ( PHOTOS, to come )
+                 [ PHOTOS ]
 ```
 
 Home is a rainy neon city at night: a neon-tube clock that glitches every
@@ -59,6 +59,18 @@ The screens:
   things need a look. A new alert sounds once (`alert`); Prometheus' come
   from the notification bus while it's live (below), the moment they fire.
 
+- **PHOTOS**: the Presto's photos (presto-photos' `/manifest.json`, the
+  `photos` feed), whole and in their own shape: presto-photos 0.24.0 makes
+  each one a copy fitted inside 440x600. A neon tube takes each photo's size
+  (a hot pink one round it, a thin cyan one outside that now and then
+  catches like an old sign's), with an amber plate under it: the day the
+  camera took it, or the day it was added if the camera didn't say (an older
+  photo's EXIF went with its original). The glyph rain falls behind. The
+  next photo every `photos.seconds` (30) while PHOTOS is open; a tap on the
+  right half is the next one now, the left half the one before. Each is
+  loaded and decoded before it cross-fades in. The page loads the copies
+  straight from presto-photos (cached for good: a copy's URL changes when its
+  picture does).
 - **LAMP**: the office lamp, the Pi's own (`hue_ble`): a Hue Bluetooth bulb
   this Pi drives over its own Bluetooth, with no Home Assistant in between
   (the user, 2026-12-04: Home Assistant's radio on brick2000 can't reach it).

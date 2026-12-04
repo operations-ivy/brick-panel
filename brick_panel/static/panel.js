@@ -25,7 +25,7 @@ const nightEl = document.getElementById("night");
 let state = null;
 let current = "home";
 let busy = false;
-let plus = { up: "climate", left: "lamp" };
+let plus = { up: "climate", left: "lamp", down: "photos" };
 let billboards = ["alerts", "calendar", "shopping"];
 let hanging = "alerts";
 
@@ -369,6 +369,7 @@ function render() {
   renderAlerts(screens.alerts, state, backOf("alerts"));
   renderControls();
   renderHousehold();
+  Photos.render(screens.photos, state, backOf("photos"));
   renderSettings(screens.settings, state, backOf("settings"));
   renderMute();
 }
