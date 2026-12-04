@@ -78,7 +78,9 @@ The screens:
   (a hot pink one round it, a thin cyan one outside that now and then
   catches like an old sign's), with an amber plate under it: the day the
   camera took it, or the day it was added if the camera didn't say (an older
-  photo's EXIF went with its original). The glyph rain falls behind. The
+  photo's EXIF went with its original). The glyph rain falls behind. In a
+  random order: every photo once a round, shuffled, then a new shuffle (a
+  tap back goes back through the round). The
   next photo every `photos.seconds` (30) while PHOTOS is open; a tap on the
   right half is the next one now, the left half the one before. Each is
   loaded and decoded before it cross-fades in. The page loads the copies
