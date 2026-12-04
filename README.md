@@ -15,10 +15,11 @@ and it holds the panel's own sensor, PIN and Home Assistant token.
 ## The plus
 
 ```
-                 [ WEATHER ]
+                [ SKY+HOUSE ]
                       ^
-  [ LAMP ]   <    [ HOME ]    >  [ CLIMATE ]
+  [ LAMP ]   <    [ HOME ]    >  ( RADAR, to come )
                       v
+              ( PHOTOS, to come )
 ```
 
 Home is a rainy neon city at night: a neon-tube clock that glitches every
@@ -41,9 +42,14 @@ Presto (the user, 2026-12-01); swipes do nothing. Each labelled edge has a
 
 The screens:
 
-- **WEATHER**: now (conditions, humidity, wind), the weather service's
-  warnings, the next three days' temperatures as one line, and six forecast
-  periods with rain chances.
+- **SKY+HOUSE**: the air, outside and in, on one screen (WEATHER and
+  CLIMATE until 2026-12-04, the user: one screen, and an arm free for
+  RADAR). OUTSIDE: now (conditions, humidity, wind), the weather service's
+  first warning (and how many more; ALERTS has them all), and the next three
+  forecast periods with rain chances. Then the house (the room sensor
+  upstairs, the ecobee downstairs, their average, the humidity), what the
+  system is doing, big arrows for the setpoint (two in auto, kept the gap
+  apart) with Home Assistant's guardrails in the SETPOINT tab, and the modes.
 - **ALERTS**: the alert condition (GREEN, YELLOW, RED), overwatch's feeds
   and recent alerts, the weather service's warnings (Extreme is RED, Severe
   is YELLOW), and the homelab as one line: how many of Prometheus' alerts
@@ -53,10 +59,6 @@ The screens:
   things need a look. A new alert sounds once (`alert`); Prometheus' come
   from the notification bus while it's live (below), the moment they fire.
 
-- **CLIMATE**: the house (the room sensor upstairs, the ecobee downstairs,
-  their average, the humidity), what the system is doing, the setpoints on
-  Home Assistant's guardrails, big arrows for the setpoint (two in auto,
-  kept the gap apart), and the modes.
 - **LAMP**: the office lamp, the Pi's own (`hue_ble`): a Hue Bluetooth bulb
   this Pi drives over its own Bluetooth, with no Home Assistant in between
   (the user, 2026-12-04: Home Assistant's radio on brick2000 can't reach it).
@@ -150,7 +152,7 @@ There is no slideshow, and won't be: no photos on brick1982 (the user,
 
 ## The controls and the lock
 
-CLIMATE and LAMP change things, so they're locked, as
+SKY+HOUSE's thermostat and LAMP change things, so they're locked, as
 LCARS' are (the same rules, `lock.py`). Looking is free; changing needs the
 code (`climate.pin`). The keypad's digits are shuffled every time it opens,
 so watching a hand teaches nothing. Three wrong codes lock the keypad out

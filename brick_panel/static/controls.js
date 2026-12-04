@@ -418,21 +418,6 @@ function fmt(v, unit = "°") {
   return Number.isInteger(v) ? `${v}${unit}` : `${v.toFixed(1)}${unit}`;
 }
 
-function scale(c, shown, keys) {
-  const [lo, hi] = c.guardrails, span = Math.max(hi - lo, 1);
-  const at = (v) => clamp((v - lo) / span, 0, 1) * 100;
-  const marks = keys.map((k) => {
-    const v = shown[k];
-    if (v === null || v === undefined) return "";
-    const tone = k === "target_temp_high" || (k === "temperature" && c.mode === "cool") ? "cool" : "heat";
-    return `<i class="mark ${tone}" style="left:${at(v).toFixed(1)}%"></i>`;
-  }).join("");
-  const now_ = c.house.average ?? c.house.down;
-  const here = now_ === null || now_ === undefined ? "" : `<i class="here" style="left:${at(now_).toFixed(1)}%"></i>`;
-  return `<div class="scale"><div class="track">${marks}${here}</div>
-    <div class="ends"><span>${fmt(lo)}</span><span>LIMITS</span><span>${fmt(hi)}</span></div></div>`;
-}
-
 function setpointRow(key, label, value, can, c, shown, inFlight) {
   const [lo, hi] = c.guardrails;
   const canDown = can && step(shown, key, -1, lo, hi, c.gap) !== null;
@@ -448,13 +433,14 @@ function renderClimate(el, st, back) {
   const shell = appShell(el, "climate", back);
   const h = st.home;
   lockBadge(shell, h);
+  const outside = outsideBox(st);
   if (!h || !h.climate.available) {
-    setText(shell.kicker, "THE THERMOSTAT // HOME ASSISTANT");
-    paint(shell.body, box("OFFLINE", `<div class="soon">${h ? "Home Assistant hasn't reported the thermostat yet." : "No Home Assistant token in the panel's settings."}</div>`, "alarm") + (h ? lockBar(h) : ""));
+    setText(shell.kicker, "OUTSIDE // THE THERMOSTAT");
+    paint(shell.body, outside + box("OFFLINE", `<div class="soon">${h ? "Home Assistant hasn't reported the thermostat yet." : "No Home Assistant token in the panel's settings."}</div>`, "alarm") + (h ? lockBar(h) : ""));
     return;
   }
   const c = h.climate, f = flight.climate, can = h.lock.can_change;
-  setText(shell.kicker, `THE THERMOSTAT // ${c.mode_label} // ${c.action_label}`);
+  setText(shell.kicker, `OUTSIDE // THE THERMOSTAT: ${c.mode_label} // ${c.action_label}`);
   const { setpoints, mode } = climateShown(h);
   const keys = f.mode ? [] : c.targets;
   const house = c.house;
@@ -480,7 +466,9 @@ function renderClimate(el, st, back) {
   const modes = `<div class="modes">${c.modes.map((m) => `<button class="key mode ${m === mode ? "on" : ""}" data-act="mode" data-arg="${m}"
     ${can ? "" : "disabled"}>${MODE_NAMES[m] || m.toUpperCase()}</button>`).join("")}</div>`;
 
-  paint(shell.body, now_ + scale(c, setpoints, keys) + box("SETPOINT", controls + modes, can ? "live" : "") + lockBar(h));
+  // The guardrails in the tab: SKY+HOUSE has no room for LIMITS' bar.
+  const limits = `SETPOINT // ${fmt(c.guardrails[0])}-${fmt(c.guardrails[1])}`;
+  paint(shell.body, outside + now_ + box(limits, controls + modes, can ? "live" : "") + lockBar(h));
 }
 
 function renderLamp(el, st, back) {

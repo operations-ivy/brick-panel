@@ -70,7 +70,7 @@ def test_state(server):
     status, headers, body = get(base + "/api/state")
     state = json.loads(body)
     assert status == 200 and headers["Cache-Control"] == "no-store"
-    assert state["plus"]["up"] == "weather"
+    assert state["plus"]["up"] == "climate"  # SKY & HOUSE: WEATHER and CLIMATE, one screen
     assert state["weather"]["current"]["condition"] == "LIGHT RAIN"
     assert state["bench"] is None
     assert state["boot"]
@@ -111,13 +111,13 @@ def test_nothing_outside_static(server):
 
 def test_perf_reports_reach_metrics(server):
     base, panel = server
-    assert post(base + "/api/perf", {"from": "home", "to": "weather", "frames": [16.6] * 18}) == {"smooth": True}
-    assert post(base + "/api/perf", {"from": "weather", "to": "home", "frames": [16.6, 50]}) == {"smooth": False}
+    assert post(base + "/api/perf", {"from": "home", "to": "climate", "frames": [16.6] * 18}) == {"smooth": True}
+    assert post(base + "/api/perf", {"from": "climate", "to": "home", "frames": [16.6, 50]}) == {"smooth": False}
     text = get(base + "/metrics")[2].decode()
     assert 'panel_transitions_total{result="smooth"} 1' in text
     assert 'panel_transitions_total{result="janky"} 1' in text
     assert 'panel_screen{screen="home"} 1' in text
-    assert 'panel_screen{screen="weather"} 0' in text
+    assert 'panel_screen{screen="climate"} 0' in text
 
 
 def test_bad_json_is_refused(server):

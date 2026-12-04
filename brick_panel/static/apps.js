@@ -5,7 +5,7 @@
 // transform/opacity, so the screen changes stay smooth.
 "use strict";
 
-const TITLES = { weather: "WEATHER", climate: "CLIMATE", lamp: "LAMP", alerts: "ALERTS",
+const TITLES = { climate: "SKY+HOUSE", lamp: "LAMP", alerts: "ALERTS",
   calendar: "CALENDAR", shopping: "SHOPPING", settings: "SETTINGS" };
 
 // ---- Shared ----
@@ -123,57 +123,30 @@ function shortDay(name) {
   return String(name || "").replace(/\b(MON|TUE|WED|THU|FRI|SAT|SUN)[A-Z]*DAY\b/g, "$1");
 }
 
-// The forecast periods' temperatures as one line: the next days' shape at a glance.
-function trace(periods) {
-  const temps = periods.map((p) => p.temperature).filter((t) => t !== null && t !== undefined);
-  if (temps.length < 2) return "";
-  const W = 436, H = 64, PAD = 12;
-  const lo = Math.min(...temps), hi = Math.max(...temps), span = Math.max(hi - lo, 1);
-  const step = (W - 2 * PAD) / (periods.length - 1);
-  const pts = periods.map((p, i) => ({ x: PAD + i * step, y: PAD + (H - 2 * PAD) * (1 - ((p.temperature ?? lo) - lo) / span),
-    day: p.day, t: p.temperature }));
-  const line = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-  const dots = pts.map((p) => `<rect class="${p.day ? "day" : "night"}" x="${(p.x - 4).toFixed(1)}" y="${(p.y - 4).toFixed(1)}"
-    width="8" height="8"/>`).join("");
-  return `<svg class="wx-trace" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
-    <path class="grid" d="M0 ${PAD}H${W}M0 ${H - PAD}H${W}"/><polyline points="${line}"/>${dots}</svg>
-    <div class="wx-range"><span>HIGH ${deg(hi)}</span><span>LOW ${deg(lo)}</span></div>`;
-}
-
-function renderWeather(el, state, back) {
+// SKY & HOUSE's top (controls.js draws the rest): outside now, the weather
+// service's warnings, and the next three forecast periods. WEATHER had a
+// screen of its own until 2026-12-04 (the user: one screen for the air,
+// outside and in).
+function outsideBox(state) {
   const w = state.weather || {};
   const cur = w.current || {};
-  const shell = appShell(el, "weather", back);
-  setText(shell.kicker, `OUTSIDE // ${String(w.source || "NO SOURCE").toUpperCase()}`);
   const warnings = (state.alerts && state.alerts.weather) || [];
-  badge(shell.badge, warnings.length ? `${warnings.length} WARNING${warnings.length > 1 ? "S" : ""}` : "",
-    warnings.length ? "red" : "");
-
-  const night = isNight();
   const meta = [
     cur.humidity != null ? `${Math.round(cur.humidity)}% HUMIDITY` : null,
     cur.wind_mph != null ? `WIND ${cur.wind_from || ""} ${Math.round(cur.wind_mph)} MPH`.replace("  ", " ") : null,
   ].filter(Boolean);
-  const now = box("NOW", `<div class="wx-now">${icon(cur.condition, !night, "big-icon")}
+  const now = `<div class="wx-now">${icon(cur.condition, !isNight(), "big-icon")}
     <div class="big">${deg(cur.temperature)}</div>
     <div class="what"><div class="cond">${esc(cur.condition || w.error || "NO SIGNAL")}</div>
-      ${meta.map((m) => `<div class="meta">${esc(m)}</div>`).join("")}</div></div>`);
-
-  const warn = warnings.length ? box("WARNINGS", warnings.slice(0, 2).map((a) => `<div class="wx-warn">
-    <b>${esc(a.event)}</b><span>${a.ends ? "UNTIL " + esc(clockTime(a.ends, state.clock.hours === 24)) : ""}</span></div>`).join(""),
-  "alarm") : "";
-
-  // Two rows of three; one row when warnings take the room.
-  const periods = (w.periods || []).slice(0, warnings.length ? 3 : 6);
-  const cards = periods.map((p) => `<div class="wx-period ${p.day ? "day" : "night"}">
-      <div class="name">${esc(shortDay(p.name))}</div>
-      <div class="mid"><span class="t">${deg(p.temperature)}</span>${icon(p.forecast, p.day)}</div>
-      <div class="f">${esc(p.forecast)}</div>
-      <div class="r">${p.rain ? `${bar(p.rain / 100, "wet")}<span>${p.rain}%</span>` : "<span class=\"dry\">DRY</span>"}</div></div>`).join("");
-  const foot = [w.age != null ? `UPDATED ${ago(w.age)}` : "", w.error].filter(Boolean).join(" // ");
-
-  paint(shell.body, `${now}${warn}<div class="wx-ahead">${trace((w.periods || []).slice(0, 6))}</div>
-    <div class="wx-periods">${cards}</div><div class="foot">${esc(foot)}</div>`);
+      ${meta.map((m) => `<div class="meta">${esc(m)}</div>`).join("")}</div></div>`;
+  const first = warnings[0];
+  const warn = first ? `<div class="wx-warn"><b>${esc(first.event)}${warnings.length > 1 ? ` +${warnings.length - 1}` : ""}</b>
+    <span>${first.ends ? "UNTIL " + esc(clockTime(first.ends, state.clock.hours === 24)) : ""}</span></div>` : "";
+  const strip = (w.periods || []).slice(0, 3).map((p) => `<div class="wx-mini ${p.day ? "day" : "night"}">
+      <span class="name">${esc(shortDay(p.name))}</span>
+      <span class="mid">${icon(p.forecast, p.day)}<span class="t">${deg(p.temperature)}</span></span>
+      <span class="r ${p.rain ? "" : "dry"}">${p.rain ? `${p.rain}% RAIN` : "DRY"}</span></div>`).join("");
+  return box("OUTSIDE", now + warn + `<div class="wx-strip">${strip}</div>`, warnings.length ? "alarm" : "");
 }
 
 // ---- ALERTS: the alert condition ----
