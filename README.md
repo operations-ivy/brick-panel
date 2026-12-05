@@ -181,7 +181,9 @@ There is no slideshow, and won't be: no photos on brick1982 (the user,
 
 SKY+HOUSE's thermostat and LAMP change things, so they're locked, as
 LCARS' are (the same rules, `lock.py`). Looking is free; changing needs the
-code (`climate.pin`). The keypad's digits are shuffled every time it opens,
+code (`climate.pin`). Tapping a locked control (greyed out) opens the
+keypad, so a tap never just does nothing; under Home Assistant's hard lock
+the keypad says so. The keypad's digits are shuffled every time it opens,
 so watching a hand teaches nothing. Three wrong codes lock the keypad out
 for 30 s, doubling each time up to 10 min. The panel relocks after 2 min
 without a touch, or at SECURE. Home Assistant's
