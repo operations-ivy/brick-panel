@@ -376,6 +376,18 @@ const ACTIONS = {
   "keypad-cancel": () => closeKeypad(current),
 };
 
+// A control greyed out by the lock opens the keypad when tapped (the user,
+// 2026-12-05): a locked tap must never just do nothing. Home Assistant's hard
+// lock shows its message on the keypad; preview-only has no code to enter.
+const LOCKABLE = new Set(["nudge-up", "nudge-down", "mode", "lamp-toggle", "lamp-up", "lamp-down", "show", "red-alert"]);
+
+function lockedTap(button) {
+  const h = hass();
+  if (!h || !LOCKABLE.has(button.dataset.act) || h.lock.can_change || h.lock.read_only) return false;
+  openKeypad(current);
+  return true;
+}
+
 // Leaving CLIMATE or LAMP: send what's gathered, close the keypad.
 function leaveControls(name) {
   if (name === "climate") flushClimate();

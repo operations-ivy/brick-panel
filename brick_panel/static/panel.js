@@ -248,7 +248,8 @@ function tap(target, x, y) {
   if (!(button && button.dataset.act === "keypad-digit")) Sfx.play("tap"); // a code key has its own
   if (current === "home" && target.closest && target.closest(".topbar")) return goAndReport("settings");
   if (button && screens[current].contains(button)) {
-    if (!button.disabled && ACTIONS[button.dataset.act]) ACTIONS[button.dataset.act](button.dataset.arg, button);
+    if (button.disabled) lockedTap(button);
+    else if (ACTIONS[button.dataset.act]) ACTIONS[button.dataset.act](button.dataset.arg, button);
     return;
   }
   const board = target.closest && target.closest(".billboard");
