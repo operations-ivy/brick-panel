@@ -344,7 +344,8 @@ class HueLamp:
     def _poke(self) -> None:
         loop, wake = self._loop, self._wake
         if loop is not None and wake is not None:
-            loop.call_soon_threadsafe(wake.set)
+            with contextlib.suppress(RuntimeError):  # the loop has ended: nothing to wake
+                loop.call_soon_threadsafe(wake.set)
 
     # The link's own thread.
 
@@ -395,6 +396,8 @@ class HueLamp:
 
     async def _sleep(self, seconds: float) -> None:
         self._wake.clear()
+        if self._stop:  # a stop() that poked before the clear() isn't lost
+            return
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), seconds)
 
