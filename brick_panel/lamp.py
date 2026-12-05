@@ -344,16 +344,23 @@ class HueLamp:
     def _poke(self) -> None:
         loop, wake = self._loop, self._wake
         if loop is not None and wake is not None:
-            loop.call_soon_threadsafe(wake.set)
+            with contextlib.suppress(RuntimeError):  # the loop has ended: nothing to wake
+                loop.call_soon_threadsafe(wake.set)
 
     # The link's own thread.
 
     def start(self) -> None:
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, wait_s: float = 5.0) -> None:
+        """End the link and let go of the bulb, waiting up to wait_s. A link
+        the process dies holding stays a phantom in bluetoothd: the bulb stops
+        advertising and the next start can't connect (a deploy's restart,
+        2026-12-05)."""
         self._stop = True
         self._poke()
+        if self._thread.is_alive():
+            self._thread.join(wait_s)
 
     def _run(self) -> None:
         asyncio.run(self._main())
@@ -389,6 +396,8 @@ class HueLamp:
 
     async def _sleep(self, seconds: float) -> None:
         self._wake.clear()
+        if self._stop:  # a stop() that poked before the clear() isn't lost
+            return
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), seconds)
 

@@ -136,6 +136,8 @@ def main(argv: list[str] | None = None) -> None:
     except KeyboardInterrupt:
         pass  # Ctrl-C is a normal stop (--demo on a laptop)
     finally:
+        if lamp is not None:
+            lamp.stop()  # first: let go of the bulb, or the next start can't reach it
         server.shutdown()
 
 
