@@ -137,6 +137,8 @@ def main(argv: list[str] | None = None) -> None:
         pass  # Ctrl-C is a normal stop (--demo on a laptop)
     finally:
         server.shutdown()
+        if lamp is not None:
+            lamp.stop()  # let go of the bulb, or the next start can't reach it
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 
 import pytest
 
@@ -259,3 +260,19 @@ def test_no_lamp_no_lamp_screen(settings):
     assert c.view()["lamp"] is None and c.view()["shows"] is None
     assert c.set_show("radar") == (False, "no lamp of the panel's own")
     assert c.set_lamp(True) == (False, "no lamp of the panel's own")
+
+
+def test_stop_lets_go_of_the_bulb(tmp_path):
+    # A link left open by a dying process stays a phantom in bluetoothd.
+    driver = FakeDriver()
+    lamp = HueLamp("OFFICE", driver, saved=tmp_path / "shows.yaml")
+    lamp.start()
+    for _ in range(100):
+        if driver.available:
+            break
+        threading.Event().wait(0.02)
+    assert driver.available
+    lamp.stop()
+    assert not driver.available
+    assert not lamp._thread.is_alive()
+

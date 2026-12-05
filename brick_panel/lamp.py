@@ -351,9 +351,15 @@ class HueLamp:
     def start(self) -> None:
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, wait_s: float = 5.0) -> None:
+        """End the link and let go of the bulb, waiting up to wait_s. A link
+        the process dies holding stays a phantom in bluetoothd: the bulb stops
+        advertising and the next start can't connect (a deploy's restart,
+        2026-12-05)."""
         self._stop = True
         self._poke()
+        if self._thread.is_alive():
+            self._thread.join(wait_s)
 
     def _run(self) -> None:
         asyncio.run(self._main())
