@@ -118,17 +118,18 @@ def colour(look: Look) -> str | None:
 
 
 def restore(look: Look) -> list[tuple]:
-    """The writes that put the lamp back as it was."""
+    """The writes that put the lamp back as it was. Power first: the bulb
+    refuses a brightness or colour while it's off."""
     if not look.on:
         return [("power", False)]
-    ops: list[tuple] = []
+    ops: list[tuple] = [("power", True)]
     if look.mireds is not None:
         ops.append(("mireds", look.mireds))
     elif look.xy is not None:
         ops.append(("xy", look.xy))
     if look.bri is not None:
         ops.append(("bri", look.bri))
-    return [*ops, ("power", True)]
+    return ops
 
 
 def load_choices(path: Path) -> tuple[str, bool]:
@@ -213,6 +214,8 @@ class FakeDriver:
         return Look(self.state.on, self.state.bri, self.state.xy, self.state.mireds)
 
     async def write(self, op: str, value) -> None:
+        if op != "power" and not self.state.on:  # as the Hue bulb does
+            raise RuntimeError(f"Failed to write {op} while the lamp is off")
         self.writes.append((op, value))
         if op == "power":
             self.state.on = value
@@ -422,7 +425,8 @@ class HueLamp:
         with self._lock:
             manual, self._manual = self._manual, None
         if manual is not None:
-            ops = [("bri", manual.bri), ("power", True)] if manual.on else [("power", False)]
+            # Power first: the bulb refuses a brightness while it's off (2026-12-07).
+            ops = [("power", True), ("bri", manual.bri)] if manual.on else [("power", False)]
             for op in ops:
                 await self.driver.write(*op)
             if self.metrics is not None:
