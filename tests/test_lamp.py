@@ -94,7 +94,7 @@ def test_a_show_starts_from_the_lamp_and_puts_it_back():
     assert ("xy", S.RADAR) in ops and ("bri", S.MAX_BRI) in ops
     assert d.saved == before
     d.show = "off"
-    assert d.tick(1.0, CALM, Look(True, 30, S.RADAR, None)) == [("mireds", 370), ("bri", 120), ("power", True)]
+    assert d.tick(1.0, CALM, Look(True, 30, S.RADAR, None)) == [("power", True), ("mireds", 370), ("bri", 120)]
     assert d.driving is None and d.saved is None
 
 
@@ -121,7 +121,7 @@ def test_red_alert_takes_over_and_hands_back():
     assert d.driving == "breathe"  # back to the show, not to the lamp
     d.red_alert, d.show = True, "off"
     d.tick(3.0, RED, Look())
-    assert d.tick(4.0, CALM, Look()) == [("mireds", 300), ("bri", 200), ("power", True)]  # the lamp from before
+    assert d.tick(4.0, CALM, Look()) == [("power", True), ("mireds", 300), ("bri", 200)]  # the lamp from before
 
 
 def test_a_hand_command_ends_the_show_without_putting_anything_back():
@@ -132,7 +132,7 @@ def test_a_hand_command_ends_the_show_without_putting_anything_back():
 
 
 def test_restore_colour():
-    assert restore(Look(True, 50, (0.3, 0.3), None)) == [("xy", (0.3, 0.3)), ("bri", 50), ("power", True)]
+    assert restore(Look(True, 50, (0.3, 0.3), None)) == [("power", True), ("xy", (0.3, 0.3)), ("bri", 50)]
 
 
 def test_colours_for_the_page():
@@ -182,9 +182,19 @@ def test_a_hand_command_is_sent_and_stops_the_show(tmp_path):
     assert lamp.command(True, 40) == (True, "")
     assert lamp.view()["pct"] == 40  # shown at once, before it's sent
     asyncio.run(lamp._step(1.0))
-    assert lamp.driver.writes[-2:] == [("bri", pct_bri(40)), ("power", True)]
+    assert lamp.driver.writes[-2:] == [("power", True), ("bri", pct_bri(40))]
     assert lamp.shows_view()["show"] == "off" and lamp.view()["playing"] is None
     assert lamp.metrics.get("panel_lamp_writes_total", source="hand") == 1
+
+
+def test_on_by_hand_from_off_powers_first(tmp_path):
+    # The bulb refuses a brightness while it's off: the panel sent brightness
+    # first, so ON never worked once the lamp was off (2026-12-06 to 12-07).
+    lamp = connected(tmp_path, FakeDriver(Look(False, 254, None, 370)))
+    assert lamp.command(True, 100) == (True, "")
+    asyncio.run(lamp._step(0.0))
+    assert lamp.driver.writes == [("power", True), ("bri", pct_bri(100))]
+    assert lamp.driver.look().on is True
 
 
 def test_choices_are_checked_and_saved(tmp_path):
