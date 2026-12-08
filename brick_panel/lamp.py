@@ -425,8 +425,7 @@ class HueLamp:
         with self._lock:
             manual, self._manual = self._manual, None
         if manual is not None:
-            # Power first: the bulb refuses a brightness while it's off (2026-12-07).
-            ops = [("power", True), ("bri", manual.bri)] if manual.on else [("power", False)]
+            ops = restore(manual)  # power first: the bulb refuses a brightness while it's off
             for op in ops:
                 await self.driver.write(*op)
             if self.metrics is not None:
