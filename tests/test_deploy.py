@@ -56,7 +56,8 @@ class Pi:
     def follow(self, branch: str) -> None:
         self.env_file.write_text(f"BRICK_PANEL_DEPLOY_BRANCH={branch}\nBRICK_PANEL_NAMES=kept\n")
 
-    def deploy(self) -> subprocess.CompletedProcess:
+    def deploy(self) -> subprocess.CompletedProcess[str]:
+        """Run the Pi's copy of deploy/deploy; a non-zero exit is an outcome the tests read, not an error."""
         env = {
             **os.environ,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -71,7 +72,7 @@ class Pi:
 
 
 @pytest.fixture
-def pi(tmp_path):
+def pi(tmp_path: Path) -> Pi:
     return Pi(tmp_path)
 
 
