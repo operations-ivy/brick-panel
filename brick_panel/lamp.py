@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import yaml
 
@@ -50,9 +51,9 @@ XY_STEP = 0.004  # nor smaller colour changes
 GONE_S = 30  # the bulb silent this long: drop the link and reconnect
 WARM_MIREDS = 370  # a warm white (2700 K): a lamp on that hasn't said its colour
 HAND_TTL_S = 60  # a hand command not sent by then (the link down) is dropped
-POWER_CYCLE_AT = 3  # connects failed in a row: power-cycle the adapter
-RESTART_AT = 6  # and restart bluetoothd (then again every 3 failures, alternating)
-ADAPTER_COMMANDS = {
+RESET_EVERY = 3  # connects failed in a row: reset Bluetooth (power-cycle, then restart, alternating)
+Reset = Literal["power-cycle", "restart"]
+ADAPTER_COMMANDS: dict[Reset, tuple[tuple[str, ...], ...]] = {
     "power-cycle": (("bluetoothctl", "power", "off"), ("bluetoothctl", "power", "on")),
     "restart": (("sudo", "-n", "systemctl", "restart", "bluetooth.service"),),
 }
@@ -154,7 +155,7 @@ def load_choices(path: Path) -> tuple[str, bool]:
     return show, saved.get("red_alert") is True
 
 
-async def reset_adapter(how: str) -> None:
+async def reset_adapter(how: Reset) -> None:
     """Reset this Pi's Bluetooth: "power-cycle" the adapter or "restart"
     bluetoothd. Clears the stuck states a reconnect can't (a phantom link, a
     wedged controller)."""
@@ -162,7 +163,13 @@ async def reset_adapter(how: str) -> None:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
         )
-        if await asyncio.wait_for(proc.wait(), 30) != 0:
+        try:
+            rc = await asyncio.wait_for(proc.wait(), 30)
+        except TimeoutError:
+            proc.kill()  # a hung bluetoothctl is the very case this is for: don't leave it behind
+            await proc.wait()
+            raise
+        if rc != 0:
             raise RuntimeError(f"{' '.join(argv)} failed")
         await asyncio.sleep(2)  # let the adapter settle before the next step or connect
 
@@ -275,7 +282,7 @@ class HueLamp:
         max_fps: float = 6.0,
         saved: Path | None = None,
         context: Callable[[], dict] | None = None,
-        reset: Callable[[str], Awaitable[None]] = reset_adapter,
+        reset: Callable[[Reset], Awaitable[None]] = reset_adapter,
     ):
         self.name = name
         self.driver = driver
@@ -445,12 +452,12 @@ class HueLamp:
             backoff = min(backoff * 2, 60.0)
 
     async def _heal(self, fails: int) -> None:
-        """After POWER_CYCLE_AT connects failed in a row, power-cycle the
-        adapter; after RESTART_AT, restart bluetoothd; then every 3 more,
+        """Every RESET_EVERY connects failed in a row, reset Bluetooth: the
+        adapter power-cycled the first time, bluetoothd restarted the second,
         alternating. A reconnect loop alone never cleared a wedged adapter."""
-        if fails < POWER_CYCLE_AT or fails % POWER_CYCLE_AT:
+        if fails % RESET_EVERY:
             return
-        how = "restart" if fails % RESTART_AT == 0 else "power-cycle"
+        how: Reset = "restart" if (fails // RESET_EVERY) % 2 == 0 else "power-cycle"
         log.warning("lamp: %s: %d connects failed in a row: %s Bluetooth", self.name, fails, how)
         if self.metrics is not None:
             self.metrics.inc("panel_lamp_adapter_resets_total", how=how)

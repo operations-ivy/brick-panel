@@ -296,6 +296,16 @@ def test_stop_lets_go_of_the_bulb(tmp_path):
 # ---- The link heals itself (homelab-context docs/stability.md, workstream 4) ----
 
 
+def recorder():
+    """A Bluetooth reset that only notes what it was asked to do."""
+    resets: list[str] = []
+
+    async def reset(how: str) -> None:
+        resets.append(how)
+
+    return resets, reset
+
+
 def test_a_hand_command_whose_write_fails_is_sent_after_the_reconnect(tmp_path):
     # 2026-12-08 12:42: ON failed, the link came back 11 s later, and the tap was lost.
     lamp = connected(tmp_path, FakeDriver(Look(False, 254, None, 370)))
@@ -329,11 +339,7 @@ def test_a_hand_command_too_old_to_matter_is_dropped(tmp_path):
 
 
 def test_failed_connects_power_cycle_then_restart_bluetooth(tmp_path):
-    resets: list[str] = []
-
-    async def reset(how: str) -> None:
-        resets.append(how)
-
+    resets, reset = recorder()
     lamp = HueLamp("OFFICE", FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml", reset=reset)
     for fails in range(1, 13):
         asyncio.run(lamp._heal(fails))
@@ -341,19 +347,17 @@ def test_failed_connects_power_cycle_then_restart_bluetooth(tmp_path):
     assert lamp.metrics.get("panel_lamp_adapter_resets_total", how="restart") == 2
 
 
-def test_a_reset_that_fails_does_not_end_the_link(tmp_path):
+def test_a_reset_that_fails_does_not_end_the_link(tmp_path, caplog):
     async def reset(how: str) -> None:
         raise RuntimeError("bluetoothctl failed")
 
     lamp = HueLamp("OFFICE", FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml", reset=reset)
     asyncio.run(lamp._heal(3))  # logged, not raised
+    assert "Bluetooth power-cycle failed: bluetoothctl failed" in caplog.text
 
 
 def test_the_link_heals_after_connects_fail(tmp_path, monkeypatch):
-    resets: list[str] = []
-
-    async def reset(how: str) -> None:
-        resets.append(how)
+    resets, reset = recorder()
 
     async def no_wait(self, seconds: float) -> None:
         await asyncio.sleep(0)
