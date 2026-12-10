@@ -291,3 +291,85 @@ def test_stop_lets_go_of_the_bulb(tmp_path):
         assert not lamp._thread.is_alive()
     finally:
         lamp.stop()
+
+
+# ---- The link heals itself (homelab-context docs/stability.md, workstream 4) ----
+
+
+def recorder():
+    """A Bluetooth reset that only notes what it was asked to do."""
+    resets: list[str] = []
+
+    async def reset(how: str) -> None:
+        resets.append(how)
+
+    return resets, reset
+
+
+def test_a_hand_command_whose_write_fails_is_sent_after_the_reconnect(tmp_path):
+    # 2026-12-08 12:42: ON failed, the link came back 11 s later, and the tap was lost.
+    lamp = connected(tmp_path, FakeDriver(Look(False, 254, None, 370)))
+    assert lamp.command(True, 40) == (True, "")
+    lamp.driver.fail_writes = 1
+    with pytest.raises(RuntimeError):
+        asyncio.run(lamp._step(0.0))
+    assert lamp.view()["on"] is True  # still shown as asked
+    asyncio.run(lamp._step(1.0))
+    assert lamp.driver.writes == [("power", True), ("bri", pct_bri(40))]
+
+
+def test_a_newer_hand_command_wins_over_a_failed_one(tmp_path):
+    lamp = connected(tmp_path)
+    lamp.command(True, 40)
+    lamp.driver.fail_writes = 1
+    with pytest.raises(RuntimeError):
+        asyncio.run(lamp._step(0.0))
+    lamp.command(False, None)
+    asyncio.run(lamp._step(1.0))
+    assert lamp.driver.writes == [("power", False)]
+
+
+def test_a_hand_command_too_old_to_matter_is_dropped(tmp_path):
+    lamp = connected(tmp_path)
+    lamp.command(False, None)
+    lamp._manual_at -= 61
+    asyncio.run(lamp._step(0.0))
+    assert lamp.driver.writes == []
+    assert lamp.view()["on"] is True  # the lamp as it is
+
+
+def test_failed_connects_power_cycle_then_restart_bluetooth(tmp_path):
+    resets, reset = recorder()
+    lamp = HueLamp("OFFICE", FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml", reset=reset)
+    for fails in range(1, 13):
+        asyncio.run(lamp._heal(fails))
+    assert resets == ["power-cycle", "restart", "power-cycle", "restart"]
+    assert lamp.metrics.get("panel_lamp_adapter_resets_total", how="restart") == 2
+
+
+def test_a_reset_that_fails_does_not_end_the_link(tmp_path, caplog):
+    async def reset(how: str) -> None:
+        raise RuntimeError("bluetoothctl failed")
+
+    lamp = HueLamp("OFFICE", FakeDriver(), Metrics(), saved=tmp_path / "shows.yaml", reset=reset)
+    asyncio.run(lamp._heal(3))  # logged, not raised
+    assert "Bluetooth power-cycle failed: bluetoothctl failed" in caplog.text
+
+
+def test_the_link_heals_after_connects_fail(tmp_path, monkeypatch):
+    resets, reset = recorder()
+
+    async def no_wait(self, seconds: float) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(HueLamp, "_sleep", no_wait)
+    driver = FakeDriver()
+    driver.fail_connects = 3
+    lamp = HueLamp("OFFICE", driver, Metrics(), saved=tmp_path / "shows.yaml", reset=reset)
+    lamp.start()
+    try:
+        wait_until(lambda: driver.available)
+        assert resets == ["power-cycle"]
+        assert lamp.metrics.get("panel_lamp_reconnects_total") == 3
+    finally:
+        lamp.stop()
