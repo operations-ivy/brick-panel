@@ -22,7 +22,7 @@ jobs:
       # Poetry installed with 3.11's pip, so it and its venv share one Python.
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.15"
       - run: pip install poetry==2.1.2
       - run: poetry install --no-interaction --all-extras
       - run: poetry run pytest -q
