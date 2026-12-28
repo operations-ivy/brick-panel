@@ -190,6 +190,13 @@ room:
   i2c_bus: 1
   i2c_address: null
   offset: 0
+  # A busy Pi warms the sensor more. For each degree C the CPU (averaged over
+  # about cpu_minutes) is above cpu_reference, take cpu_factor degrees F more
+  # off; below it, less. offset is then the correction at cpu_reference.
+  # cpu_factor 0: offset alone.
+  cpu_factor: 0
+  cpu_reference: 53
+  cpu_minutes: 10
   poll_seconds: 30
 
 # The plus: Home in the middle, an app on each arm. Swap names to rearrange;

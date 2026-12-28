@@ -52,6 +52,8 @@ HELP = {
     "panel_room_sensor_up": ("gauge", "1 while the room sensor reads."),
     "panel_room_reads_total": ("counter", "Room sensor reads, by result."),
     "panel_room_temperature_fahrenheit": ("gauge", "The room's temperature, offset applied."),
+    "panel_room_sensor_temperature_fahrenheit": ("gauge", "The room sensor's own reading, before the offset."),
+    "panel_room_offset_fahrenheit": ("gauge", "The offset added to the room sensor's reading, CPU heat included."),
     "panel_room_humidity_percent": ("gauge", "The room's relative humidity."),
     "panel_room_pressure_hpa": ("gauge", "The room's air pressure (BME280 only)."),
     "panel_page_seen_timestamp_seconds": ("gauge", "When the kiosk's page last asked for its state."),
