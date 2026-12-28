@@ -199,3 +199,51 @@ def test_chip_picks_its_usual_address():
     assert R.Room(chip="bme280", address=0x77).device.address == 0x77
     with pytest.raises(ValueError):
         R.Room(chip="dht22")
+
+
+def write_cpu(path, celsius):
+    path.write_text(f"{round(celsius * 1000)}\n")
+    return path
+
+
+def test_cpu_heat_takes_more_off_a_busy_pi(tmp_path):
+    metrics = Metrics()
+    heat = R.CpuHeat(factor=0.2, reference=53, path=write_cpu(tmp_path / "temp", 65.0))
+    room = R.Room(offset=-2.8, metrics=metrics, device=FakeSHT(reading(25.0, 45.0)), cpu_heat=heat)
+    assert room.poll()
+    assert room.temperature == pytest.approx(77.0 - 2.8 - 2.4, abs=0.01)
+    assert metrics.get("panel_room_temperature_fahrenheit") == pytest.approx(71.8, abs=0.01)
+    assert metrics.get("panel_room_sensor_temperature_fahrenheit") == pytest.approx(77.0, abs=0.01)
+    assert metrics.get("panel_room_offset_fahrenheit") == pytest.approx(-5.2)
+
+
+def test_cpu_heat_follows_the_average_not_a_spike(tmp_path):
+    path = write_cpu(tmp_path / "temp", 53.0)
+    heat = R.CpuHeat(factor=0.2, reference=53, minutes=10, path=path)
+    assert heat.correction(now=0) == pytest.approx(0)
+    write_cpu(path, 63.0)
+    assert heat.correction(now=30) == pytest.approx(-0.098, abs=0.001)
+    assert heat.correction(now=630) == pytest.approx(-1.3, abs=0.03)
+    assert heat.correction(now=7200) == pytest.approx(-2.0, abs=0.001)
+
+
+def test_cpu_heat_keeps_its_average_when_a_read_fails(tmp_path, caplog):
+    path = tmp_path / "temp"
+    heat = R.CpuHeat(factor=0.2, reference=53, path=path)
+    with caplog.at_level(logging.WARNING):
+        assert heat.correction(now=0) == heat.correction(now=30) == 0
+    assert len(caplog.records) == 1
+    write_cpu(path, 63.0)
+    assert heat.correction(now=60) == pytest.approx(-2.0)
+    path.write_text("nonsense")
+    assert heat.correction(now=90) == pytest.approx(-2.0)
+
+
+def test_cpu_heat_is_off_by_default(tmp_path):
+    heat = R.CpuHeat(path=tmp_path / "missing")
+    assert heat.correction() == 0 and heat.average is None
+
+
+def test_cpu_minutes_must_be_positive():
+    with pytest.raises(ValueError, match="cpu_minutes"):
+        R.CpuHeat(minutes=0)

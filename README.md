@@ -205,6 +205,13 @@ Pimoroni Multi-Sensor Stick's BME280 at 0x76 (`room.chip`), read straight from
 `/dev/i2c-1` with no packages: the BME280 with its own calibration and Bosch's
 floating-point formulas, in forced mode every 30 s.
 
+The Pi warms the sensor, more when it's busy. `room.offset` is the fixed
+correction, and `room.cpu_factor` (0: off) takes that many °F more off for
+each °C the CPU, averaged over `room.cpu_minutes`, is above
+`room.cpu_reference`. On brick1982, a week beside the Presto (2026-12-21 to 28)
+gave `offset: -2.8` and `cpu_factor: 0.2`. The stick's own reading is always
+exported too, as `panel_room_sensor_temperature_fahrenheit`.
+
 ## Smooth screen changes
 
 Smooth screen changes are the first requirement, so the page is built around them:

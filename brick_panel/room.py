@@ -8,15 +8,19 @@ read in a background thread from a sensor on the Pi's I2C bus. Talks to
   forced measurement, compensated with the chip's own calibration.
 
 The Pi warms the air around it, so room.offset (the settings) corrects the
-temperature (measure against a thermometer once)."""
+temperature (measure against a thermometer once). The busier the Pi, the
+warmer that air: room.cpu_factor makes the correction follow the CPU's
+temperature (CpuHeat)."""
 
 from __future__ import annotations
 
 import fcntl
 import logging
+import math
 import os
 import threading
 import time
+from pathlib import Path
 from typing import Protocol
 from typing import TYPE_CHECKING
 
@@ -24,6 +28,8 @@ if TYPE_CHECKING:
     from .metrics import Metrics
 
 log = logging.getLogger(__name__)
+
+CPU_TEMPERATURE = Path("/sys/class/thermal/thermal_zone0/temp")  # thousandths of a °C
 
 I2C_SLAVE = 0x0703
 MEASURE = bytes([0x24, 0x00])  # SHT3x: single shot, high repeatability, no clock stretching
@@ -222,10 +228,48 @@ class I2C:
             os.close(fd)
 
 
+class CpuHeat:
+    """The Pi's own heat at the sensor, in °F to add to a reading: -factor for
+    each °C the CPU is above reference. The case warms and cools slowly, so it
+    follows the CPU's temperature averaged over about `minutes`."""
+
+    def __init__(
+        self, factor: float = 0.0, reference: float = 53.0, minutes: float = 10.0, path: Path = CPU_TEMPERATURE
+    ) -> None:
+        if minutes <= 0:
+            raise ValueError(f"room.cpu_minutes: expected more than 0, got {minutes!r}")
+        self.factor, self.reference, self.minutes, self.path = factor, reference, minutes, path
+        self.average: float | None = None
+        self._read_at = 0.0
+        self._warned = False
+
+    def correction(self, now: float | None = None) -> float:
+        """Read the CPU's temperature and return the correction. A failed read
+        keeps the last average; with none yet, there's nothing to correct by."""
+        if not self.factor:
+            return 0.0
+        now = time.monotonic() if now is None else now
+        try:
+            celsius = int(self.path.read_text()) / 1000
+        except (OSError, ValueError) as error:
+            if not self._warned:
+                log.warning("room: CPU temperature: %s", error)
+                self._warned = True
+        else:
+            if self.average is None:
+                self.average = celsius
+            else:
+                weight = 1 - math.exp(-(now - self._read_at) / (self.minutes * 60))
+                self.average += weight * (celsius - self.average)
+            self._read_at, self._warned = now, False
+        return 0.0 if self.average is None else -self.factor * (self.average - self.reference)
+
+
 class Room(threading.Thread):
     """Reads the sensor every poll_seconds: temperature in °F with offset
     added, humidity in %, pressure in hPa (BME280 only). address None means
-    the chip's usual one. device stands in for the I2C bus in tests."""
+    the chip's usual one. cpu_heat adds to offset as the Pi warms up. device
+    stands in for the I2C bus in tests."""
 
     def __init__(
         self,
@@ -236,6 +280,7 @@ class Room(threading.Thread):
         metrics: Metrics | None = None,
         device: Device | None = None,
         chip: str = "sht3x",
+        cpu_heat: CpuHeat | None = None,
     ) -> None:
         super().__init__(name="room", daemon=True)
         if chip not in CHIPS:
@@ -243,6 +288,7 @@ class Room(threading.Thread):
         self.sensor = CHIPS[chip]()
         self.device = device or I2C(bus, self.sensor.address if address is None else address)
         self.offset, self.poll_seconds, self.metrics = offset, poll_seconds, metrics
+        self.cpu_heat = cpu_heat or CpuHeat()
         self._stopping = threading.Event()
         self.temperature: float | None = None
         self.humidity: float | None = None
@@ -265,12 +311,15 @@ class Room(threading.Thread):
                 self.metrics.set("panel_room_sensor_up", 0)
                 self.metrics.inc("panel_room_reads_total", result="error")
             return False
-        self.temperature, self.humidity, self.pressure = fahrenheit + self.offset, humidity, pressure
+        offset = self.offset + self.cpu_heat.correction()
+        self.temperature, self.humidity, self.pressure = fahrenheit + offset, humidity, pressure
         self.updated, self.error, self._warned = time.time(), "", False
         if self.metrics:
             self.metrics.set("panel_room_sensor_up", 1)
             self.metrics.inc("panel_room_reads_total", result="ok")
             self.metrics.set("panel_room_temperature_fahrenheit", round(self.temperature, 2))
+            self.metrics.set("panel_room_sensor_temperature_fahrenheit", round(fahrenheit, 2))
+            self.metrics.set("panel_room_offset_fahrenheit", round(offset, 2))
             self.metrics.set("panel_room_humidity_percent", round(humidity, 1))
             if pressure is not None:
                 self.metrics.set("panel_room_pressure_hpa", round(pressure, 1))

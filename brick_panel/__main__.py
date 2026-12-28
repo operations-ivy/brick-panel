@@ -30,6 +30,7 @@ from .night import Night
 from .night import sun_times
 from .perf import Perf
 from .radar import Radar
+from .room import CpuHeat
 from .room import Room
 from .sound import Sound
 from .weather import Weather
@@ -57,15 +58,15 @@ def main(argv: list[str] | None = None) -> None:
         weather, feeds = DemoWeather(), demo_feeds()
         ha, room = DemoHomeAssistant(settings), DemoRoom()
     else:
-        w, h, r = settings["weather"], settings["home_assistant"], settings["room"]
-        weather = Weather(w["point"], w["poll_seconds"], metrics=metrics)
+        weather_cfg, ha_cfg, room_cfg = settings["weather"], settings["home_assistant"], settings["room"]
+        weather = Weather(weather_cfg["point"], weather_cfg["poll_seconds"], metrics=metrics)
         feeds = feeds_mod.from_settings(settings, metrics)
         cal, shop = settings["calendar"], settings["shopping"]
         ha = HomeAssistant(
-            h["url"],
-            h["token"],
+            ha_cfg["url"],
+            ha_cfg["token"],
             [*Controls.entities(settings), settings["night"]["sun_entity"]],
-            h["poll_seconds"],
+            ha_cfg["poll_seconds"],
             metrics,
             todo=shop["entity"],
             todo_seconds=shop["poll_seconds"],
@@ -74,8 +75,16 @@ def main(argv: list[str] | None = None) -> None:
             calendar_months=cal["months"],
         )
         room = None
-        if r["sensor"]:
-            room = Room(r["i2c_bus"], r["i2c_address"], r["offset"], r["poll_seconds"], metrics, chip=r["chip"])
+        if room_cfg["sensor"]:
+            room = Room(
+                room_cfg["i2c_bus"],
+                room_cfg["i2c_address"],
+                room_cfg["offset"],
+                room_cfg["poll_seconds"],
+                metrics,
+                chip=room_cfg["chip"],
+                cpu_heat=CpuHeat(room_cfg["cpu_factor"], room_cfg["cpu_reference"], room_cfg["cpu_minutes"]),
+            )
     listener = None if args.demo else bus_mod.from_settings(settings, metrics)
     sources = [weather, *feeds.values(), ha]
     if listener is not None:
