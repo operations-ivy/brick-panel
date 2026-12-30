@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import lights as lights_mod
+from . import lights
 from . import lock as L
 from .metrics import Metrics
 from .setpoints import ACTION_LABELS
@@ -64,25 +64,25 @@ class Controls:
 
     @classmethod
     def from_settings(cls, settings: dict, ha, metrics: Metrics, room=None, night=None) -> Controls:
-        c = settings["climate"]
+        climate = settings["climate"]
         lock = L.PanelLock(
-            c["pin"],
-            c["idle_relock_seconds"],
-            c["misses_before_lockout"],
-            c["lockout_seconds"],
-            c["max_lockout_seconds"],
+            climate["pin"],
+            climate["idle_relock_seconds"],
+            climate["misses_before_lockout"],
+            climate["lockout_seconds"],
+            climate["max_lockout_seconds"],
         )
         return cls(settings, ha, lock, metrics, room, night)
 
     @staticmethod
     def entities(settings: dict) -> list[str]:
         """Every Home Assistant entity the two screens read."""
-        c = settings["climate"]
+        climate = settings["climate"]
         return [
-            c["thermostat"],
-            c["lock_entity"],
-            c["setpoint_min_entity"],
-            c["setpoint_max_entity"],
+            climate["thermostat"],
+            climate["lock_entity"],
+            climate["setpoint_min_entity"],
+            climate["setpoint_max_entity"],
             settings["lights"]["entity"],
         ]
 
@@ -164,14 +164,14 @@ class Controls:
         }
 
     def view(self) -> dict:
-        s = self.settings
+        settings = self.settings
         return {
             "link": self.link(),
             "lock": self.lock_view(),
             "climate": self.climate_view(),
-            "lights": lights_mod.view(self.ha.attrs(s["lights"]["entity"])),
-            "send_after_ms": round(s["climate"]["send_after_seconds"] * 1000),
-            "step_pct": s["lights"]["step_pct"],
+            "lights": lights.view(self.ha.attrs(settings["lights"]["entity"])),
+            "send_after_ms": round(settings["climate"]["send_after_seconds"] * 1000),
+            "step_pct": settings["lights"]["step_pct"],
         }
 
     # Commands: (ok, why not).
@@ -231,9 +231,9 @@ class Controls:
             return False, why
         attrs = self.ha.attrs(self.settings["lights"]["entity"])
         try:
-            service, data = lights_mod.command(attrs, bulb, on, level, look)
-        except ValueError as e:
-            return False, str(e)
+            service, data = lights.command(attrs, bulb, on, level, look)
+        except ValueError as error:
+            return False, str(error)
         if not on:
             action = "light_off"
         elif look is not None:

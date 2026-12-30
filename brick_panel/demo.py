@@ -258,6 +258,7 @@ class DemoHomeAssistant:
     def __init__(self, settings: dict) -> None:
         c = settings["climate"]
         self.thermostat = c["thermostat"]
+        self.lights_entity = settings["lights"]["entity"]
         self.states = {
             self.thermostat: {
                 "state": "heat",
@@ -273,9 +274,8 @@ class DemoHomeAssistant:
             c["lock_entity"]: {"state": "normal", "attributes": {}},
             c["setpoint_min_entity"]: {"state": "64", "attributes": {}},
             c["setpoint_max_entity"]: {"state": "76", "attributes": {}},
-            settings["lights"]["entity"]: {"state": "2", "attributes": {"bridge": True, "bulbs": demo_bulbs()}},
+            self.lights_entity: {"state": "2", "attributes": {"bridge": True, "bulbs": demo_bulbs()}},
         }
-        self.lights = settings["lights"]["entity"]
         self._events = demo_events(self.now())
         self._items = [
             {"uid": f"item-{i}", "summary": name, "status": "completed" if i in (2, 6) else "needs_action"}
@@ -339,7 +339,7 @@ class DemoHomeAssistant:
 
     def _light(self, entity: str, on: bool, data: dict) -> None:
         """Home Assistant builds a new list for every change; so does this."""
-        attrs = self.states[self.lights]["attributes"]
+        attrs = self.states[self.lights_entity]["attributes"]
         change = {"state": "on" if on else "off", "level": None, "rgb": None}
         if on:
             warm = [255, 167, 87] if data.get("color_temp_kelvin", 0) < 3500 else [255, 228, 190]

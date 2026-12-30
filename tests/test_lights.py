@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from brick_panel import lights
-from brick_panel import lock as L
+from brick_panel import lock
 from brick_panel.controls import Controls
 from brick_panel.demo import DemoHomeAssistant
 from brick_panel.metrics import Metrics
@@ -73,7 +73,7 @@ def test_anything_else_is_refused(bulb, asked, why):
 @pytest.fixture
 def panel(settings):
     ha = DemoHomeAssistant(settings)
-    return Controls(settings, ha, L.PanelLock("2468", idle_seconds=120), Metrics()), ha
+    return Controls(settings, ha, lock.PanelLock("2468", idle_seconds=120), Metrics()), ha
 
 
 def test_lights_need_the_lock_and_home_assistant(panel):

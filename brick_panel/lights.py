@@ -9,21 +9,29 @@ commands, and a command names exactly one bulb, never a room."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import NamedTuple
 
 REACHABLE = ("on", "off")
 
-# A tap sets one: its label, the light.turn_on data (the Presto's scenes are
-# the same), and its colour on the page.
+
+class Look(NamedTuple):
+    """What a tap sets a bulb to. The Presto's scenes are the same."""
+
+    label: str
+    data: dict  # for light.turn_on
+    colour: str  # its key's, on the page
+
+
 LOOKS = {
-    "bright": ("BRIGHT", {"brightness_pct": 100, "color_temp_kelvin": 4000}, "#ffe4be"),
-    "relax": ("RELAX", {"brightness_pct": 55, "color_temp_kelvin": 2700}, "#ff963c"),
-    "hax": ("HAX", {"brightness_pct": 70, "rgb_color": [0, 255, 65]}, "#00ff41"),
-    "night": ("NIGHT", {"brightness_pct": 5, "color_temp_kelvin": 2000}, "#ff5000"),
+    "bright": Look("BRIGHT", {"brightness_pct": 100, "color_temp_kelvin": 4000}, "#ffe4be"),
+    "relax": Look("RELAX", {"brightness_pct": 55, "color_temp_kelvin": 2700}, "#ff963c"),
+    "hax": Look("HAX", {"brightness_pct": 70, "rgb_color": [0, 255, 65]}, "#00ff41"),
+    "night": Look("NIGHT", {"brightness_pct": 5, "color_temp_kelvin": 2000}, "#ff5000"),
 }
 
 
 def colour(rgb: object) -> str | None:
-    """[r, g, b] as "#rrggbb"; None for anything else."""
+    """[r, g, b] as "#rrggbb"; None unless it's three channels."""
     if not isinstance(rgb, list | tuple) or len(rgb) != 3:
         return None
     return "#" + "".join(f"{max(0, min(255, int(channel))):02x}" for channel in rgb)
@@ -48,7 +56,7 @@ def view(attrs: dict) -> dict:
         "available": bool(attrs),
         "bridge": bool(attrs.get("bridge")),
         "bulbs": list(bulbs(attrs)),
-        "looks": [{"id": key, "label": label, "colour": swatch} for key, (label, _, swatch) in LOOKS.items()],
+        "looks": [{"id": key, "label": look.label, "colour": look.colour} for key, look in LOOKS.items()],
     }
 
 
@@ -67,7 +75,7 @@ def command(attrs: dict, bulb_id: object, on: object, level: object = None, look
     if look is not None:
         if not isinstance(look, str) or look not in LOOKS:
             raise ValueError("not one of the looks")
-        return "turn_on", data | LOOKS[look][1]
+        return "turn_on", data | LOOKS[look].data
     if level is not None:
         if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= 100:
             raise ValueError("level is 1-100")

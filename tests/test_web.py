@@ -38,7 +38,7 @@ def make_panel(settings, feeds=None, controls=None, metrics=None, household=None
 
 
 @pytest.fixture
-def server(settings, tmp_path):
+def server(settings):
     settings, metrics = demo_settings(settings, night=True), Metrics()
     ha = DemoHomeAssistant(settings)
     night = Night(settings["night"]["window"], 0.6, 1.0, 300, metrics=metrics)
@@ -150,7 +150,8 @@ def test_controls_through_the_server(server):
     assert post(base + "/api/secure", {})["can_change"] is False
     state = json.loads(get(base + "/api/state")[2])
     assert state["home"]["climate"]["setpoints"]["temperature"] == 72
-    assert state["home"]["lights"]["bulbs"][0]["state"] == "off"
+    states = {bulb["id"]: bulb["state"] for bulb in state["home"]["lights"]["bulbs"]}
+    assert states["light.den"] == "off"
 
 
 def test_shopping_and_calendar_through_the_server(server):
