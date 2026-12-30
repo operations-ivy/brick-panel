@@ -11,13 +11,13 @@ from brick_panel import settings as S
 
 
 def test_defaults_have_the_plus_and_portrait():
-    s = S.load()
-    assert s["plus"] == {"up": "climate", "left": "lamp", "down": "photos", "right": "radar"}
-    assert s["billboards"] == ["alerts", "calendar", "shopping"]
-    assert s["hanging"] == "alerts"
-    assert s["kiosk"]["rotation"] == 270
-    assert s["server"]["port"] == 8767
-    assert s["weather"]["point"] == ""  # the panel's location is never in git
+    loaded = S.load()
+    assert loaded["plus"] == {"up": "climate", "left": "lights", "down": "photos", "right": "radar"}
+    assert loaded["billboards"] == ["alerts", "calendar", "shopping"]
+    assert loaded["hanging"] == "alerts"
+    assert loaded["kiosk"]["rotation"] == 270
+    assert loaded["server"]["port"] == 8767
+    assert loaded["weather"]["point"] == ""  # the panel's location is never in git
 
 
 def test_local_file_merges_key_by_key(tmp_path):

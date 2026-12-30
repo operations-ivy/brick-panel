@@ -10,8 +10,7 @@ POST /api/bench/<id>  the page's frames for that run
 POST /api/unlock      {"code"}: open the panel lock; /api/secure closes it,
                       /api/touch keeps it open (a tap on the panel)
 POST /api/climate     {"setpoints": {...}} or {"mode"}: the thermostat
-POST /api/lamp        {"on", "pct"?}: the office lamp (LAMP)
-GET  /api/lamp        the office lamp now (its colour too), for LAMP's bulb
+POST /api/light       {"id", "on", "level"?, "look"?}: one bulb (LIGHTS)
 POST /api/shopping    {"uid", "done"}: tick a shopping list item off, or back on
 POST /api/sound       {"event", "on"} or {"level"}: SETTINGS' sound choices
 POST /api/mute        the mute button: flips sound until quiet hours next start or end
@@ -76,7 +75,7 @@ BOOT = f"{__version__}-{time.time():.0f}"
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
 MAX_BODY = 1 << 20
-CONTROLS = {"/api/unlock", "/api/secure", "/api/touch", "/api/climate", "/api/lamp", "/api/show"}
+CONTROLS = {"/api/unlock", "/api/secure", "/api/touch", "/api/climate", "/api/light"}
 LOCAL_ONLY = {
     "/api/bench",
     "/api/shopping",
@@ -132,10 +131,8 @@ def control(controls: Controls, path: str, body: dict) -> dict:
             ok, why = controls.set_mode(body["mode"])
         else:
             ok, why = controls.set_setpoints(body.get("setpoints"))
-    elif path == "/api/lamp":
-        ok, why = controls.set_lamp(body.get("on"), body.get("pct"))
-    elif path == "/api/show":
-        ok, why = controls.set_show(body.get("show"), body.get("red_alert"))
+    elif path == "/api/light":
+        ok, why = controls.set_light(body.get("id"), body.get("on"), body.get("level"), body.get("look"))
     else:
         raise ValueError(f"no control at {path}")
     return {"ok": ok, "why": why, **controls.lock_view()}
@@ -182,13 +179,6 @@ class Panel:
         """Where PHOTOS' manifest comes from: the copies' URLs are relative to it."""
         return self.settings["feeds"]["sources"].get("photos", {}).get("url") or ""
 
-    def show_context(self) -> dict:
-        """What the office lamp's shows follow (lamp.py): ALERTS' condition
-        (Red alert) and the weather's (Storm)."""
-        warnings = self.weather.alerts()
-        alerts = alerts_view(self.feed("prometheus"), self.feed("overwatch"), warnings, time.time())
-        return {"condition": alerts.get("condition"), "weather": (self.weather.current() or {}).get("condition")}
-
     def state(self, *, local: bool = False) -> dict:
         """What the page shows. The surprise names go only to the panel's own
         page (local), never to a browser on the LAN."""
@@ -232,10 +222,6 @@ def handler(panel: Panel):
                 # RADAR's planes, every few seconds while it's open (radar.py
                 # asks adsb.lol at most every min_seconds).
                 return self.send_json(panel.radar.view() if panel.radar else NO_RADAR)
-            if path == "/api/lamp":
-                # LAMP's swatch, a few times a second while it's open.
-                lamp = panel.controls and panel.controls.lamp
-                return self.send_json(lamp.view() if lamp else {})
             if path == "/api/bench":
                 return self.send_json(asdict(panel.perf.last_bench) if panel.perf.last_bench else {})
             if path == "/room.json":

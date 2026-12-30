@@ -1,4 +1,4 @@
-"""CLIMATE and LAMP: what their screens show, and the commands they send.
+"""CLIMATE and LIGHTS: what their screens show, and the commands they send.
 
 The page is never trusted with the rules. Every command comes here (from this
 Pi only, web.py checks that), and is refused unless the panel lock allows a
@@ -8,16 +8,15 @@ least the gap apart. Home Assistant enforces the guardrails too. The lock is
 LCARS' (lock.py), and Home Assistant's input_select.lcars_panel_lock
 overrides it on both panels.
 
-LAMP is the Pi's own lamp (lamp.py, hue_ble in the settings): the office lamp
-over this Pi's Bluetooth, with its SHOWS. It needs the lock, not Home
-Assistant. LIGHTS, Home Assistant's other lights, went (the user,
-2026-12-04): the Presto has the bedroom's, and brick1982 only ever wanted
-the office lamp."""
+LIGHTS is every bulb on the Hue Bridge, through Home Assistant (lights.py; the
+user, 2026-12-30). It replaced LAMP, the office bulb over this Pi's own
+Bluetooth, once that bulb moved to the Bridge."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import lights
 from . import lock as L
 from .metrics import Metrics
 from .setpoints import ACTION_LABELS
@@ -62,29 +61,29 @@ class Controls:
     metrics: Metrics
     room: object = None  # room.Room, when the panel has the sensor
     night: object = None  # night.Night: going dark locks the controls
-    lamp: object = None  # lamp.HueLamp: the light this Pi drives itself
 
     @classmethod
-    def from_settings(cls, settings: dict, ha, metrics: Metrics, room=None, night=None, lamp=None) -> Controls:
-        c = settings["climate"]
+    def from_settings(cls, settings: dict, ha, metrics: Metrics, room=None, night=None) -> Controls:
+        climate = settings["climate"]
         lock = L.PanelLock(
-            c["pin"],
-            c["idle_relock_seconds"],
-            c["misses_before_lockout"],
-            c["lockout_seconds"],
-            c["max_lockout_seconds"],
+            climate["pin"],
+            climate["idle_relock_seconds"],
+            climate["misses_before_lockout"],
+            climate["lockout_seconds"],
+            climate["max_lockout_seconds"],
         )
-        return cls(settings, ha, lock, metrics, room, night, lamp)
+        return cls(settings, ha, lock, metrics, room, night)
 
     @staticmethod
     def entities(settings: dict) -> list[str]:
         """Every Home Assistant entity the two screens read."""
-        c = settings["climate"]
+        climate = settings["climate"]
         return [
-            c["thermostat"],
-            c["lock_entity"],
-            c["setpoint_min_entity"],
-            c["setpoint_max_entity"],
+            climate["thermostat"],
+            climate["lock_entity"],
+            climate["setpoint_min_entity"],
+            climate["setpoint_max_entity"],
+            settings["lights"]["entity"],
         ]
 
     # Reading.
@@ -165,26 +164,25 @@ class Controls:
         }
 
     def view(self) -> dict:
-        s = self.settings
+        settings = self.settings
         return {
             "link": self.link(),
             "lock": self.lock_view(),
             "climate": self.climate_view(),
-            "lamp": self.lamp.view() if self.lamp is not None else None,
-            "shows": self.lamp.shows_view() if self.lamp is not None else None,
-            "send_after_ms": round(s["climate"]["send_after_seconds"] * 1000),
-            "step_pct": s["hue_ble"]["step_pct"],
+            "lights": lights.view(self.ha.attrs(settings["lights"]["entity"])),
+            "send_after_ms": round(settings["climate"]["send_after_seconds"] * 1000),
+            "step_pct": settings["lights"]["step_pct"],
         }
 
     # Commands: (ok, why not).
 
-    def _allowed(self, needs_ha: bool = True) -> str:
+    def _allowed(self) -> str:
         if self.read_only:
             return "read only"
         self.lock_view()  # Home Assistant's override and the idle relock, as of now
         if not self.lock.can_change:
             return "locked"
-        if needs_ha and self.link():
+        if self.link():
             return "no home assistant"
         return ""
 
@@ -227,36 +225,19 @@ class Controls:
             return False, "not a mode this thermostat has"
         return self._send("climate", "set_hvac_mode", "set_hvac_mode", entity_id=c["thermostat"], hvac_mode=mode)
 
-    def set_lamp(self, on: object, pct: object = None) -> tuple[bool, str]:
-        """LAMP: on, off or a brightness (1-100), by hand: it stops a show."""
-        if self.lamp is None:
-            return False, "no lamp of the panel's own"
-        if why := self._allowed(needs_ha=False):
+    def set_light(self, bulb: object, on: object, level: object = None, look: object = None) -> tuple[bool, str]:
+        """LIGHTS: one bulb on, off, at a level (1-100) or in a look."""
+        if why := self._allowed():
             return False, why
-        if not isinstance(on, bool):
-            return False, "on must be true or false"
-        if pct is not None and (isinstance(pct, bool) or not isinstance(pct, int) or not 1 <= pct <= 100):
-            return False, "brightness is 1-100"
-        ok, why = self.lamp.command(on, pct if on else None)
-        if ok:
-            self.lock.touch()
-            if not on:
-                action = "light_off"
-            elif pct is None:
-                action = "light_on"
-            else:
-                action = "light_brightness"
-            self.metrics.inc("panel_commands_total", action=action)
-        return ok, why
-
-    def set_show(self, show: object = None, red_alert: object = None) -> tuple[bool, str]:
-        """SHOWS: pick the office lamp's show ("off" for none), or arm Red alert."""
-        if self.lamp is None:
-            return False, "no lamp of the panel's own"
-        if why := self._allowed(needs_ha=False):
-            return False, why
-        ok, why = self.lamp.choose(show, red_alert)
-        if ok:
-            self.lock.touch()
-            self.metrics.inc("panel_commands_total", action="show")
-        return ok, why
+        attrs = self.ha.attrs(self.settings["lights"]["entity"])
+        try:
+            service, data = lights.command(attrs, bulb, on, level, look)
+        except ValueError as error:
+            return False, str(error)
+        if not on:
+            action = "light_off"
+        elif look is not None:
+            action = "light_look"
+        else:
+            action = "light_on" if level is None else "light_level"
+        return self._send("light", service, action, **data)

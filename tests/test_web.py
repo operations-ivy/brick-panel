@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import urllib.error
@@ -19,8 +18,6 @@ from brick_panel.demo import DemoRoom
 from brick_panel.demo import DemoWeather
 from brick_panel.guest import Guest
 from brick_panel.household import Household
-from brick_panel.lamp import FakeDriver
-from brick_panel.lamp import HueLamp
 from brick_panel.metrics import Metrics
 from brick_panel.night import Night
 from brick_panel.perf import Perf
@@ -41,14 +38,11 @@ def make_panel(settings, feeds=None, controls=None, metrics=None, household=None
 
 
 @pytest.fixture
-def server(settings, tmp_path):
+def server(settings):
     settings, metrics = demo_settings(settings, night=True), Metrics()
     ha = DemoHomeAssistant(settings)
     night = Night(settings["night"]["window"], 0.6, 1.0, 300, metrics=metrics)
-    lamp = HueLamp("OFFICE", FakeDriver(), metrics, saved=tmp_path / "shows.yaml")
-    asyncio.run(lamp.driver.connect())
-    lamp.error = ""  # connected, as its thread would say
-    controls = Controls.from_settings(settings, ha, metrics, DemoRoom(), night, lamp)
+    controls = Controls.from_settings(settings, ha, metrics, DemoRoom(), night)
     panel = make_panel(settings, demo_feeds(), controls, metrics, Household(settings, ha, metrics), night)
     srv = serve(panel, "127.0.0.1", 0)
     yield f"http://127.0.0.1:{srv.server_address[1]}", panel
@@ -78,7 +72,7 @@ def test_state(server):
     assert state["boot"]
     assert state["alerts"]["condition"] == "YELLOW"
     assert state["alerts"]["homelab"] == {"firing": 1, "worst": "warning"}
-    assert "brick" not in state and state["plus"]["left"] == "lamp"  # BRICK went, LAMP came (2026-12-04)
+    assert "brick" not in state and state["plus"]["left"] == "lights"  # BRICK went (2026-12-04), LAMP too (12-30)
     assert state["plus"]["down"] == "photos"
     assert set(state["feeds"]) == {"prometheus", "overwatch", "photos"}
     assert [p["date"] for p in state["photos"]["photos"]][:2] == ["4 JUL 2019", "24 DEC 2023"]
@@ -151,13 +145,13 @@ def test_controls_through_the_server(server):
     assert post(base + "/api/unlock", {"code": "1982"})["result"] == "granted"
     answer = post(base + "/api/climate", {"setpoints": {"temperature": 72}})
     assert answer["ok"] and answer["can_change"]
-    assert post(base + "/api/lamp", {"on": False})["ok"]
+    assert post(base + "/api/light", {"id": "light.den", "on": False})["ok"]
+    assert post(base + "/api/light", {"id": "light.hall", "on": True})["why"] == "off at the switch"
     assert post(base + "/api/secure", {})["can_change"] is False
     state = json.loads(get(base + "/api/state")[2])
     assert state["home"]["climate"]["setpoints"]["temperature"] == 72
-    assert state["home"]["lamp"]["on"] is False
-    lamp = json.loads(get(base + "/api/lamp")[2])  # LAMP's bulb, between polls
-    assert lamp["name"] == "OFFICE" and lamp["on"] is False and lamp["colour"] is None
+    states = {bulb["id"]: bulb["state"] for bulb in state["home"]["lights"]["bulbs"]}
+    assert states["light.den"] == "off"
 
 
 def test_shopping_and_calendar_through_the_server(server):
@@ -209,7 +203,7 @@ def test_room_json(server):
         "/api/secure",
         "/api/touch",
         "/api/climate",
-        "/api/lamp",
+        "/api/light",
         "/api/bench",
         "/api/shopping",
         "/api/wake",

@@ -128,11 +128,11 @@ def test_modes_only_the_thermostat_has(setup):
 
 def test_view(setup):
     c, _, _, _ = setup
-    v = c.view()
-    assert v["climate"]["targets"] == ["temperature"]
-    assert v["climate"]["house"]["average"] == pytest.approx((71.4 + 68.5) / 2)
-    assert v["lamp"] is None and v["shows"] is None  # no lamp of its own in these settings
-    assert "2468" not in str(v)  # the code never leaves the server
+    view = c.view()
+    assert view["climate"]["targets"] == ["temperature"]
+    assert view["climate"]["house"]["average"] == pytest.approx((71.4 + 68.5) / 2)
+    assert [bulb["state"] for bulb in view["lights"]["bulbs"]].count("by_hand") == 2
+    assert "2468" not in str(view)  # the code never leaves the server
 
 
 def test_house_without_a_sensor(setup):
