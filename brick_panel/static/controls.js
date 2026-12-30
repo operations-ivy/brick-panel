@@ -1,7 +1,7 @@
-// CLIMATE and LAMP: the screens that change things, and their keypad.
+// CLIMATE and LIGHTS: the screens that change things, and their keypad.
 //
 // The server decides everything (the lock, read-only, the guardrails, the
-// lamp's link): the page only shows what it's told and asks. Taps show at once and
+// Bridge's bulbs): the page only shows what it's told and asks. Taps show at once and
 // gather for send_after_ms before one request goes; what was sent shows until
 // Home Assistant reports it (or CONFIRM_MS pass), as on LCARS. Nothing here
 // animates but transform and opacity.
@@ -9,14 +9,15 @@
 
 const CONFIRM_MS = 15000;
 const TOUCH_EVERY_MS = 5000;
+const LIGHT_SEND_MS = 500; // taps on a level gather this long: a bulb should follow the finger
 const MODE_NAMES = { heat: "HEAT", cool: "COOL", heat_cool: "AUTO", off: "OFF" };
 const TARGET_NAMES = { target_temp_low: "HEAT TO", target_temp_high: "COOL TO" };
 
 // What's in flight, per screen.
 const flight = {
   climate: { pending: {}, timer: null, sent: {}, sentAt: 0, mode: null, modeAt: 0 },
-  lamp: { pending: null, timer: null, sent: null }, // pending: a brightness; sent: { values, at }
-  shows: { sent: null }, // { values: {show?, red_alert?}, at }
+  // pending: { id, level }; sent: { <bulb>: { values, at } }; pick: the bulb in the lower box
+  lights: { pending: null, timer: null, sent: {}, pick: null, page: 0 },
 };
 let lastTouch = 0;
 
@@ -115,137 +116,106 @@ function setMode(mode) {
   renderClimate(screens.climate, state, backOf("climate"));
 }
 
-// ---- LAMP: the office lamp (lamp.py), over the Pi's own Bluetooth ----
+// ---- LIGHTS: every bulb on the Hue Bridge (lights.py) ----
+//
+// The list is the Bridge's: rows appear and go by themselves. A bulb the
+// Bridge can't reach was switched off by hand, and its row says so instead of
+// offering a key that couldn't work.
 
-function lampShown(lamp) {
-  const f = flight.lamp, out = { ...lamp };
-  if (f.sent) {
-    const done = Object.entries(f.sent.values).every(([k, v]) => lamp[k] === v);
-    if (done || now() - f.sent.at > CONFIRM_MS) f.sent = null;
-    else Object.assign(out, f.sent.values);
-  }
-  if (f.pending !== null) Object.assign(out, { on: true, pct: f.pending });
-  return out;
+const LIGHT_ROWS = 5; // more bulbs than this: four a page, and MORE
+
+function lightReachable(bulb) {
+  return bulb.state === "on" || bulb.state === "off";
 }
 
-function lampUsable(h) {
-  return Boolean(h && h.lamp && h.lamp.available && h.lock.can_change);
-}
-
-function toggleLamp() {
-  const h = hass();
-  if (!lampUsable(h)) return;
-  const f = flight.lamp;
-  const on = !lampShown(h.lamp).on;
-  clearTimeout(f.timer);
-  f.pending = null;
-  f.sent = { values: { on }, at: now() };
-  ask("/api/lamp", { on });
-  renderLamp(screens.lamp, state, backOf("lamp"));
-}
-
-function stepLamp(delta) {
-  const h = hass();
-  if (!lampUsable(h)) return;
-  const shown = lampShown(h.lamp);
-  const was = shown.on && shown.pct !== null ? shown.pct : 0;
-  const pct = Math.min(100, Math.max(h.step_pct, was + delta)); // - stops at the lowest step; off is the toggle
-  if (pct === was) return;
-  const f = flight.lamp;
-  f.pending = pct;
-  clearTimeout(f.timer);
-  f.timer = setTimeout(flushLamp, h.send_after_ms);
-  renderLamp(screens.lamp, state, backOf("lamp"));
-}
-
-function flushLamp() {
-  const f = flight.lamp;
-  clearTimeout(f.timer);
-  if (f.pending === null) return;
-  f.sent = { values: { on: true, pct: f.pending }, at: now() };
-  ask("/api/lamp", { on: true, pct: f.pending });
-  f.pending = null;
-}
-
-// What the lamp is doing, in words.
-function lampWords(l) {
-  if (!l.available) return l.link || "NOT CONNECTED";
-  if (l.playing) return l.playing;
-  if (!l.on) return "OFF";
-  return l.pct === null ? "ON" : `ON ${l.pct}%`;
-}
-
-// The bulb's colour and how bright it glows, as custom properties.
-function bulbStyle(l) {
-  const glow = l.on ? 0.35 + 0.65 * ((l.pct ?? 100) / 100) : 0;
-  return `--lc:${l.colour || "#2a2350"};--la:${glow.toFixed(2)}`;
-}
-
-// While LAMP is open its bulb follows the real one a few times a second
-// (GET /api/lamp, between the page's 5 s polls): only the bulb and the words
-// change, nothing is rebuilt.
-const LIVE_MS = 350;
-let liveBusy = false;
-
-function paintBulb(lamp) {
-  const el = screens.lamp;
-  const bulb = el && el.querySelector(".bulb");
-  if (!bulb) return;
-  const l = lampShown(lamp);
-  bulb.setAttribute("style", bulbStyle(l));
-  bulb.classList.toggle("on", Boolean(l.on));
-  const words = el.querySelector(".lamp-st");
-  if (words && words.textContent !== lampWords(l)) words.textContent = lampWords(l);
-}
-
-setInterval(async () => {
-  if (current !== "lamp" || liveBusy || busy) return;
-  liveBusy = true;
-  try {
-    const lamp = await fetch("/api/lamp", { cache: "no-store" }).then((r) => r.json());
-    const h = hass();
-    if (lamp && lamp.name && h && h.lamp) {
-      h.lamp = lamp;
-      paintBulb(lamp);
+// The bulbs with what was just asked of them on top, until it's confirmed.
+function lightsShown(h) {
+  const f = flight.lights;
+  return h.lights.bulbs.map((bulb) => {
+    const out = { ...bulb };
+    const sent = f.sent[bulb.id];
+    if (sent) {
+      const done = Object.entries(sent.values).every(([key, value]) => bulb[key] === value);
+      if (done || !lightReachable(bulb) || now() - sent.at > CONFIRM_MS) delete f.sent[bulb.id];
+      else Object.assign(out, sent.values);
     }
-  } catch (e) {
-    // the next poll says
-  }
-  liveBusy = false;
-}, LIVE_MS);
-
-// ---- Shows: the office lamp's (lamp.py, shows.py) ----
-
-function showsShown(s) {
-  const f = flight.shows, out = { ...s };
-  if (f.sent) {
-    const done = Object.entries(f.sent.values).every(([k, v]) => s[k] === v);
-    if (done || now() - f.sent.at > CONFIRM_MS) f.sent = null;
-    else Object.assign(out, f.sent.values);
-  }
-  return out;
+    if (f.pending && f.pending.id === bulb.id && lightReachable(bulb)) Object.assign(out, { state: "on", level: f.pending.level });
+    return out;
+  });
 }
 
-function chooseShow(values) {
+// The bulb the lower box is about: the one picked, else the first in reach.
+function lightPicked(bulbs) {
+  return bulbs.find((bulb) => bulb.id === flight.lights.pick) || bulbs.find(lightReachable) || bulbs[0];
+}
+
+function lightById(id) {
   const h = hass();
-  if (!h || !h.shows || !h.shows.available || !h.lock.can_change) return;
-  flight.shows.sent = { values, at: now() };
-  ask("/api/show", values);
-  renderLamp(screens.lamp, state, backOf("lamp"));
+  const bulb = h && h.lock.can_change && !h.link ? lightsShown(h).find((b) => b.id === id) : null;
+  return bulb && lightReachable(bulb) ? bulb : null;
 }
 
-// Each show a tile with a little preview of itself (CSS: transform and
-// opacity only), then NO SHOW and RED ALERT's arming.
-function showsBox(h, can) {
-  const s = showsShown(h.shows);
-  const usable = can && s.available;
-  const off = usable ? "" : "disabled";
-  const tiles = s.choices.map((c) => `<button class="tile fx-${esc(c.id)} ${c.id === s.show ? "on" : ""}"
-      data-act="show" data-arg="${esc(c.id)}" ${off}><span class="fx"><i></i><i></i><i></i></span>
-      <span class="label">${esc(c.label)}</span></button>`).join("");
-  const none = `<button class="key show ${s.show === "off" ? "on" : ""}" data-act="show" data-arg="off" ${off}>NO SHOW</button>`;
-  const alarm = `<button class="key show alarm ${s.red_alert ? "on" : ""}" data-act="red-alert" ${off}>RED ALERT${s.red_alert ? " ARMED" : ""}</button>`;
-  return box("SHOWS", `<div class="tiles">${tiles}</div><div class="show-row">${none}${alarm}</div>`, s.playing ? "live" : "");
+function sendLight(id, body, values) {
+  flight.lights.sent[id] = { values, at: now() };
+  ask("/api/light", { id, ...body });
+  drawLights();
+}
+
+function drawLights() {
+  renderLights(screens.lights, state, backOf("lights"));
+}
+
+function pickLight(id) {
+  if (flight.lights.pick !== id) flushLight();
+  flight.lights.pick = id;
+  drawLights();
+}
+
+function toggleLight(id) {
+  const bulb = lightById(id);
+  if (!bulb) return pickLight(id);
+  const f = flight.lights;
+  if (f.pending && f.pending.id === id) { clearTimeout(f.timer); f.pending = null; } // off wins over a level on its way
+  else flushLight();
+  f.pick = id;
+  const on = bulb.state !== "on";
+  sendLight(id, { on }, { state: on ? "on" : "off" });
+}
+
+function stepLight(delta) {
+  const h = hass();
+  const target = h && lightPicked(lightsShown(h));
+  const bulb = target && lightById(target.id);
+  if (!bulb) return;
+  const was = bulb.state === "on" ? bulb.level ?? 100 : 0;
+  const level = clamp(was + delta, h.step_pct, 100); // - stops at the lowest step; off is the toggle
+  if (level === was) return;
+  const f = flight.lights;
+  f.pick = bulb.id;
+  f.pending = { id: bulb.id, level };
+  clearTimeout(f.timer);
+  f.timer = setTimeout(flushLight, LIGHT_SEND_MS);
+  drawLights();
+}
+
+function flushLight() {
+  const f = flight.lights;
+  clearTimeout(f.timer);
+  if (!f.pending) return;
+  const { id, level } = f.pending;
+  f.pending = null;
+  sendLight(id, { on: true, level }, { state: "on", level });
+}
+
+function lookLight(look) {
+  const h = hass();
+  const target = h && lightPicked(lightsShown(h));
+  const bulb = target && lightById(target.id);
+  if (!bulb) return;
+  clearTimeout(flight.lights.timer);
+  flight.lights.pending = null;
+  flight.lights.pick = bulb.id;
+  sendLight(bulb.id, { on: true, look }, { state: "on" });
 }
 
 // ---- The keypad: digits shuffled every time it opens ----
@@ -354,15 +324,16 @@ const ACTIONS = {
   "nudge-up": (target) => nudge(target, 1),
   "nudge-down": (target) => nudge(target, -1),
   mode: (mode) => setMode(mode),
-  "lamp-toggle": () => toggleLamp(),
-  "lamp-up": () => stepLamp(hass() ? hass().step_pct : 10),
-  "lamp-down": () => stepLamp(-(hass() ? hass().step_pct : 10)),
-  show: (id) => chooseShow({ show: id }),
-  "red-alert": () => { const h = hass(); if (h && h.shows) chooseShow({ red_alert: !showsShown(h.shows).red_alert }); },
+  "light-pick": (id) => pickLight(id),
+  "light-toggle": (id) => toggleLight(id),
+  "light-up": () => stepLight(hass() ? hass().step_pct : 10),
+  "light-down": () => stepLight(-(hass() ? hass().step_pct : 10)),
+  "light-look": (look) => lookLight(look),
+  "light-more": () => { flight.lights.page += 1; drawLights(); },
   unlock: () => openKeypad(current),
   secure: async () => {
     flushClimate();
-    flushLamp();
+    flushLight();
     const answer = await post("/api/secure", {});
     if (answer && state && state.home) state.home.lock = { ...state.home.lock, ...answer };
     renderControls();
@@ -379,7 +350,7 @@ const ACTIONS = {
 // A control greyed out by the lock opens the keypad when tapped (the user,
 // 2026-12-05): a locked tap must never just do nothing. Home Assistant's hard
 // lock shows its message on the keypad; preview-only has no code to enter.
-const LOCKABLE = new Set(["nudge-up", "nudge-down", "mode", "lamp-toggle", "lamp-up", "lamp-down", "show", "red-alert"]);
+const LOCKABLE = new Set(["nudge-up", "nudge-down", "mode", "light-toggle", "light-up", "light-down", "light-look"]);
 
 function lockedTap(button) {
   const h = hass();
@@ -388,10 +359,10 @@ function lockedTap(button) {
   return true;
 }
 
-// Leaving CLIMATE or LAMP: send what's gathered, close the keypad.
+// Leaving CLIMATE or LIGHTS: send what's gathered, close the keypad.
 function leaveControls(name) {
   if (name === "climate") flushClimate();
-  if (name === "lamp") flushLamp();
+  if (name === "lights") flushLight();
   closeKeypad(name, false);
 }
 
@@ -483,37 +454,80 @@ function renderClimate(el, st, back) {
   paint(shell.body, outside + now_ + box(limits, controls + modes, can ? "live" : "") + lockBar(h));
 }
 
-function renderLamp(el, st, back) {
-  const shell = appShell(el, "lamp", back);
+// What a bulb is doing, in words.
+function lightWords(bulb) {
+  if (bulb.state === "by_hand") return "OFF AT THE SWITCH";
+  if (bulb.state === "off") return "OFF";
+  if (bulb.state === "on") return bulb.level === null ? "ON" : `ON ${bulb.level}%`;
+  return "NO SIGNAL";
+}
+
+// The bulb's colour and how bright it glows, as custom properties.
+function bulbStyle(bulb) {
+  const glow = bulb.state === "on" ? 0.35 + 0.65 * ((bulb.level ?? 100) / 100) : 0;
+  return `--lc:${bulb.colour || "#ffb46b"};--la:${glow.toFixed(2)}`;
+}
+
+function lightRow(bulb, picked, can) {
+  const on = bulb.state === "on", reachable = lightReachable(bulb);
+  const room = bulb.room && bulb.room.toUpperCase() !== bulb.name.toUpperCase() ? `<em>${esc(bulb.room)}</em>` : "";
+  const end = reachable
+    ? `<button class="key lt-key ${on ? "on" : ""}" data-act="light-toggle" data-arg="${esc(bulb.id)}" ${can ? "" : "disabled"}>${on ? "ON" : "OFF"}</button>`
+    : `<span class="lt-tag">${bulb.state === "by_hand" ? "BY HAND" : "--"}</span>`;
+  return `<div class="lt-row ${bulb.state} ${picked ? "picked" : ""}">
+    <button class="lt-pick" data-act="light-pick" data-arg="${esc(bulb.id)}">
+      <span class="bulb ${on ? "on" : ""}" style="${bulbStyle(bulb)}"><i></i></span>
+      <span class="lt-name"><b>${esc(bulb.name)}${room}</b><span>${esc(lightWords(bulb))}</span></span></button>${end}</div>`;
+}
+
+// The picked bulb: its level and looks, or why it has none.
+function lightBox(h, bulb, can) {
+  if (bulb.state === "by_hand") {
+    return box(esc(bulb.name), `<div class="lt-why"><b>SWITCHED OFF BY HAND</b>
+      <span>It has no power, so nothing here can turn it on. Flip its own switch and it comes back to this list by itself.</span></div>`, "by-hand");
+  }
+  if (!lightReachable(bulb)) return box(esc(bulb.name), `<div class="soon">The Hue Bridge isn't answering.</div>`, "alarm");
+  const on = bulb.state === "on", off = can ? "" : "disabled";
+  const level = on ? (bulb.level ?? 100) : 0;
+  const looks = h.lights.looks.map((look) => `<button class="key look" style="--kc:${look.colour};color:${look.colour}"
+    data-act="light-look" data-arg="${esc(look.id)}" ${off}>${esc(look.label)}</button>`).join("");
+  return box(esc(bulb.name), `<div class="lt-level">
+      <button class="key step" data-act="light-down" ${can && on && level > h.step_pct ? "" : "disabled"}>-</button>
+      <div class="lt-pct"><span>${on ? `${level}%` : "OFF"}</span>${bar(level / 100)}</div>
+      <button class="key step" data-act="light-up" ${can && level < 100 ? "" : "disabled"}>+</button></div>
+    <div class="looks">${looks}</div>`, on ? "live" : "");
+}
+
+function renderLights(el, st, back) {
+  const shell = appShell(el, "lights", back);
   const h = st.home;
   lockBadge(shell, h);
-  if (!h || !h.lamp) {
-    setText(shell.kicker, "HUE // OVER BLUETOOTH");
-    paint(shell.body, box("NO LAMP", `<div class="soon">No lamp in the panel's settings (hue_ble.address).</div>`, "alarm"));
+  if (!h || !h.lights.available || !h.lights.bulbs.length) {
+    setText(shell.kicker, "HUE BRIDGE");
+    const why = !h ? "No Home Assistant token in the panel's settings."
+      : h.lights.available ? "No bulbs are paired with the Hue Bridge yet." : "Home Assistant hasn't listed the Bridge's bulbs yet.";
+    paint(shell.body, box("NO LIGHTS", `<div class="soon">${why}</div>`, "alarm") + (h ? lockBar(h) : ""));
     return;
   }
-  const can = h.lock.can_change;
-  const l = lampShown(h.lamp);
-  const usable = can && l.available;
-  setText(shell.kicker, `${l.name} // HUE OVER BLUETOOTH`);
-  const fill = l.on ? (l.pct === null ? 1 : l.pct / 100) : 0;
-  const lamp = box(esc(l.name), `<div class="lamp-now">
-      <div class="bulb ${l.on ? "on" : ""}" style="${bulbStyle(l)}"><i></i></div>
-      <div class="lamp-st ${l.available ? "" : "gone"}">${esc(lampWords(l))}</div></div>
-    ${bar(fill, "glow")}
-    <div class="btns">
-      <button class="key step" data-act="lamp-down" ${usable && l.on ? "" : "disabled"}>-</button>
-      <button class="key step" data-act="lamp-up" ${usable ? "" : "disabled"}>+</button>
-      <button class="key toggle ${l.on ? "on" : ""}" data-act="lamp-toggle" ${usable ? "" : "disabled"}>${l.on ? "ON" : "OFF"}</button>
-    </div>`, l.playing ? "live" : "");
-  paint(shell.body, `<div class="lamp-screen">${lamp}${h.shows ? showsBox(h, can) : ""}</div>` + lockBar(h));
+  const bulbs = lightsShown(h), picked = lightPicked(bulbs);
+  const can = h.lock.can_change && !h.link;
+  const count = (wanted) => bulbs.filter((bulb) => bulb.state === wanted).length;
+  const byHand = count("by_hand");
+  setText(shell.kicker, h.lights.bridge ? `${count("on")} ON // ${count("off")} OFF${byHand ? ` // ${byHand} BY HAND` : ""}` : "HUE BRIDGE OFFLINE");
+  const f = flight.lights;
+  const paged = bulbs.length > LIGHT_ROWS, size = paged ? LIGHT_ROWS - 1 : LIGHT_ROWS;
+  const pages = Math.ceil(bulbs.length / size);
+  f.page %= pages;
+  const rows = bulbs.slice(f.page * size, (f.page + 1) * size).map((bulb) => lightRow(bulb, bulb === picked, can)).join("");
+  const more = paged ? `<button class="key lt-more" data-act="light-more">MORE ${f.page + 1}/${pages}</button>` : "";
+  paint(shell.body, `<div class="lights">${rows}${more}</div>${lightBox(h, picked, can)}${lockBar(h)}`);
 }
 
 // Called by panel.js's render(), and after a tap or an answer.
 function renderControls() {
   if (!state) return;
   renderClimate(screens.climate, state, backOf("climate"));
-  renderLamp(screens.lamp, state, backOf("lamp"));
+  renderLights(screens.lights, state, backOf("lights"));
   for (const k of Object.values(keypads)) {
     if (!k.open) continue;
     const h = hass();

@@ -25,7 +25,7 @@ const nightEl = document.getElementById("night");
 let state = null;
 let current = "home";
 let busy = false;
-let plus = { up: "climate", left: "lamp", down: "photos", right: "radar" };
+let plus = { up: "climate", left: "lights", down: "photos", right: "radar" };
 let billboards = ["alerts", "calendar", "shopping"];
 let hanging = "alerts";
 

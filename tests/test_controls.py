@@ -131,7 +131,7 @@ def test_view(setup):
     v = c.view()
     assert v["climate"]["targets"] == ["temperature"]
     assert v["climate"]["house"]["average"] == pytest.approx((71.4 + 68.5) / 2)
-    assert v["lamp"] is None and v["shows"] is None  # no lamp of its own in these settings
+    assert [bulb["state"] for bulb in v["lights"]["bulbs"]].count("by_hand") == 2
     assert "2468" not in str(v)  # the code never leaves the server
 
 

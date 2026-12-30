@@ -216,6 +216,19 @@ DEMO_ITEMS = [
 ]
 
 
+def demo_bulbs() -> list[dict]:
+    """sensor.hue_bulbs' list: two on, one off, two switched off by hand."""
+    rows = [
+        ("den", "Den", "Den", "on", 80, [0, 255, 65]),
+        ("den_2", "Den 2", "Den", "on", 35, [255, 167, 87]),
+        ("garage", "Garage", "Garage", "off", None, None),
+        ("hall", "Hall", "Hall", "by_hand", None, None),
+        ("studio", "Studio", "Studio", "by_hand", None, None),
+    ]
+    keys = ("name", "room", "state", "level", "rgb")
+    return [{"id": f"light.{slug}", **dict(zip(keys, row, strict=True))} for slug, *row in rows]
+
+
 class DemoRoom:
     """The bedroom, made up."""
 
@@ -260,7 +273,9 @@ class DemoHomeAssistant:
             c["lock_entity"]: {"state": "normal", "attributes": {}},
             c["setpoint_min_entity"]: {"state": "64", "attributes": {}},
             c["setpoint_max_entity"]: {"state": "76", "attributes": {}},
+            settings["lights"]["entity"]: {"state": "2", "attributes": {"bridge": True, "bulbs": demo_bulbs()}},
         }
+        self.lights = settings["lights"]["entity"]
         self._events = demo_events(self.now())
         self._items = [
             {"uid": f"item-{i}", "summary": name, "status": "completed" if i in (2, 6) else "needs_action"}
@@ -304,6 +319,9 @@ class DemoHomeAssistant:
             self.set_item_status(data["item"], data["status"])
             return
         entity = data.pop("entity_id")
+        if domain == "light":
+            self._light(entity, service == "turn_on", data)
+            return
         s = self.states[entity]
         attrs = s["attributes"]
         if service == "set_temperature":
@@ -318,6 +336,15 @@ class DemoHomeAssistant:
                 target_temp_high=74 if auto else None,
                 hvac_action={"heat": "heating", "cool": "idle", "heat_cool": "idle"}.get(mode, "off"),
             )
+
+    def _light(self, entity: str, on: bool, data: dict) -> None:
+        """Home Assistant builds a new list for every change; so does this."""
+        attrs = self.states[self.lights]["attributes"]
+        change = {"state": "on" if on else "off", "level": None, "rgb": None}
+        if on:
+            warm = [255, 167, 87] if data.get("color_temp_kelvin", 0) < 3500 else [255, 228, 190]
+            change |= {"level": data.get("brightness_pct", 80), "rgb": data.get("rgb_color", warm)}
+        attrs["bulbs"] = [bulb | change if bulb["id"] == entity else bulb for bulb in attrs["bulbs"]]
 
     def start(self) -> None:
         pass

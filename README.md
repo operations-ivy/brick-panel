@@ -17,7 +17,7 @@ and it holds the panel's own sensor, PIN and Home Assistant token.
 ```
                 [ SKY+HOUSE ]
                       ^
-  [ LAMP ]   <    [ HOME ]    >  [ RADAR ]
+  [ LIGHTS ] <    [ HOME ]    >  [ RADAR ]
                       v
                  [ PHOTOS ]
 ```
@@ -86,24 +86,17 @@ The screens:
   loaded and decoded before it cross-fades in. The page loads the copies
   straight from presto-photos (cached for good: a copy's URL changes when its
   picture does).
-- **LAMP**: the office lamp, the Pi's own (`hue_ble`): a Hue Bluetooth bulb
-  this Pi drives over its own Bluetooth, with no Home Assistant in between
-  (the user, 2026-12-04: Home Assistant's radio on brick2000 can't reach it).
-  A bulb that glows in the lamp's colour now (it follows the real one a few
-  times a second while LAMP is open, `GET /api/lamp`), its brightness, - and
-  +, and on/off. Then **SHOWS**, a tile each with a little preview: NEON
-  BREATHE (a slow breath through the neon colours), RAINBOW DRIFT (once round
-  the wheel every 90 s), STORM (a dark blue sky and lightning, often when the
-  real weather is wet), RADAR PING (a blue sonar ping every 3 s); NO SHOW;
-  and RED ALERT, which you arm: while ALERTS is RED the lamp pulses red over
-  anything else. A hand command stops the show; a show or alert that ends by
-  itself puts the lamp back as it was. The choices survive a restart
-  (`~/.config/brick-panel/shows.yaml`). Pairing, once, with the bulb
-  discoverable (the Hue app: Settings > Voice assistants > Google Home > Make
-  discoverable): the panel pairs on its first connect. The bulb takes one
-  connection, so Home Assistant's own entry for it stays disabled. LIGHTS,
-  Home Assistant's other lights, went the same day: the Presto has the
-  bedroom's, and the bottom arm waits for PHOTOS.
+- **LIGHTS**: every bulb on the Hue Bridge, through Home Assistant's
+  `sensor.hue_bulbs` (home-assistant `k8s_config/ha/lights.yaml`). Nothing is
+  listed here: a bulb paired with the Bridge shows up by itself. A row each,
+  glowing in the bulb's colour, with its own ON/OFF key; tap a row and the box
+  below sets that bulb's level (- and +) or a look (BRIGHT, RELAX, HAX, NIGHT,
+  the Presto's scenes). A bulb the Bridge can't reach was **switched off by
+  hand**: its row is an empty socket that says OFF AT THE SWITCH, with no key,
+  and it comes back by itself when it has power. That isn't the same as the
+  Bridge being offline, which the top line says. Each command names one bulb,
+  never a room. It replaced LAMP (2026-12-30), the office bulb over this Pi's
+  own Bluetooth, and LAMP's shows: the bulb is on the Bridge now.
 
 - **CALENDAR**: Home Assistant's calendars (`calendar.entities`): the month
   as a grid (a dot per event, today outlined), and an agenda from the day
@@ -179,7 +172,7 @@ There is no slideshow, and won't be: no photos on brick1982 (the user,
 
 ## The controls and the lock
 
-SKY+HOUSE's thermostat and LAMP change things, so they're locked, as
+SKY+HOUSE's thermostat and LIGHTS change things, so they're locked, as
 LCARS' are (the same rules, `lock.py`). Looking is free; changing needs the
 code (`climate.pin`). Tapping a locked control (greyed out) opens the
 keypad, so a tap never just does nothing; under Home Assistant's hard lock
@@ -252,8 +245,6 @@ home_assistant:
   token: "..."    # the Panel user's long-lived token
 climate:
   pin: "..."
-hue_ble:
-  address: "AA:BB:CC:DD:EE:FF"   # the office lamp's Bluetooth address: only here
 calendar:
   entities: [calendar.home]   # its name can say where the house is: only here
 room:
